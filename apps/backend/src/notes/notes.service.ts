@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { PrismaService, LOCAL_USER_ID } from '../prisma/prisma.service';
 import {
   NoteFileDto,
   NoteContentDto,
@@ -15,7 +16,7 @@ import {
   isIsoDate,
 } from '@widget-master/shared';
 
-function getNotesDirectory(): string {
+export function resolveNotesDir(): string {
   if (process.env.NOTES_DIR) {
     fs.mkdirSync(process.env.NOTES_DIR, { recursive: true });
     return process.env.NOTES_DIR;
@@ -44,8 +45,8 @@ function getNotesDirectory(): string {
 export class NotesService {
   private readonly notesDir: string;
 
-  constructor() {
-    this.notesDir = getNotesDirectory();
+  constructor(private readonly prisma: PrismaService) {
+    this.notesDir = resolveNotesDir();
   }
 
   private resolveSafePath(filename: string): string {
@@ -264,11 +265,67 @@ export class NotesService {
     };
   }
 
-  deleteNote(filename: string): void {
+  restoreNoteFile(filename: string, content: string): { filename: string } {
+    const clean = path.basename(filename.trim());
+    if (!clean || clean === '.' || clean === '..') {
+      throw new BadRequestException('Invalid filename');
+    }
+
+    const ext = path.extname(clean) || '.md';
+    const base = path.basename(clean, ext);
+
+    let targetFilename = clean;
+    let targetPath = path.join(this.notesDir, targetFilename);
+
+    if (fs.existsSync(targetPath)) {
+      targetFilename = `${base} (restaurada)${ext}`;
+      targetPath = path.join(this.notesDir, targetFilename);
+    }
+
+    let counter = 1;
+    while (fs.existsSync(targetPath)) {
+      targetFilename = `${base} (restaurada ${counter})${ext}`;
+      targetPath = path.join(this.notesDir, targetFilename);
+      counter++;
+    }
+
+    fs.writeFileSync(targetPath, content, 'utf8');
+    return { filename: targetFilename };
+  }
+
+  async deleteNote(filename: string): Promise<void> {
     const filePath = this.resolveSafePath(filename);
     if (!fs.existsSync(filePath)) {
       throw new NotFoundException(`Note "${filename}" not found`);
     }
+
+    const content = fs.readFileSync(filePath, 'utf8');
+    const stats = fs.statSync(filePath);
+    const title = this.extractTitle(filename, content);
+
+    // Subtitle con los primeros ~90 caracteres de texto plano
+    const plainText = content
+      .replace(/^#+\s+/gm, '') // quitar markdown headers
+      .replace(/[\r\n]+/g, ' ') // aplanar saltos de linea
+      .trim();
+    const subtitle = plainText ? plainText.slice(0, 90) : null;
+
+    const payload = JSON.stringify({
+      filename: path.basename(filePath),
+      title,
+      content,
+      originalUpdatedAt: stats.mtime.toISOString(),
+    });
+
+    await this.prisma.trashItem.create({
+      data: {
+        userId: LOCAL_USER_ID,
+        type: 'note',
+        title,
+        subtitle,
+        payload,
+      },
+    });
 
     fs.unlinkSync(filePath);
   }

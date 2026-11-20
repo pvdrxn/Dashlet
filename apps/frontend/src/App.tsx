@@ -305,10 +305,7 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       </main>
 
       {trashOpen && (
-        <TrashWindow
-          onClose={() => setTrashOpen(false)}
-          onRestoreComplete={() => {}}
-        />
+        <TrashWindow onClose={() => setTrashOpen(false)} />
       )}
 
       {taskPickerOpen && (

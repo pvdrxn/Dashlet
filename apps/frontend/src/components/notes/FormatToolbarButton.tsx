@@ -1,0 +1,134 @@
+import {
+  useState,
+  useRef,
+  useLayoutEffect,
+  useEffect,
+  useCallback,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
+
+export interface FormatToolbarButtonProps {
+  label: string;
+  syntax?: string;
+  shortcut?: string;
+  active?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  className?: string;
+}
+
+export function FormatToolbarButton({
+  label,
+  syntax,
+  shortcut,
+  active = false,
+  onClick,
+  children,
+  className,
+}: FormatToolbarButtonProps) {
+  const [anchor, setAnchor] = useState<{ top: number; centerX: number } | null>(null);
+  const [clampedX, setClampedX] = useState<number | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearTimer();
+    };
+  }, [clearTimer]);
+
+  const handleOpen = useCallback(() => {
+    clearTimer();
+    timerRef.current = setTimeout(() => {
+      const btn = buttonRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      setAnchor({ top: rect.bottom + 6, centerX });
+      setClampedX(Math.max(64, Math.min(window.innerWidth - 64, centerX)));
+      timerRef.current = null;
+    }, 500);
+  }, [clearTimer]);
+
+  const handleClose = useCallback(() => {
+    clearTimer();
+    setAnchor(null);
+  }, [clearTimer]);
+
+  const handleClick = useCallback(() => {
+    clearTimer();
+    setAnchor(null);
+    onClick();
+  }, [clearTimer, onClick]);
+
+  useLayoutEffect(() => {
+    if (!anchor || !tooltipRef.current) return;
+    const width = tooltipRef.current.getBoundingClientRect().width;
+    const margin = 8;
+    const minCenter = margin + width / 2;
+    const maxCenter = window.innerWidth - margin - width / 2;
+    const nextX =
+      minCenter <= maxCenter
+        ? Math.max(minCenter, Math.min(maxCenter, anchor.centerX))
+        : window.innerWidth / 2;
+    setClampedX(nextX);
+  }, [anchor]);
+
+  const stateClasses = active
+    ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+    : className?.includes('hover:')
+      ? 'text-[#8B9BB0]'
+      : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]';
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        onMouseDown={(e) => e.preventDefault()}
+        onMouseEnter={handleOpen}
+        onMouseLeave={handleClose}
+        onFocus={handleOpen}
+        onBlur={handleClose}
+        onClick={handleClick}
+        className={`flex h-6 shrink-0 items-center justify-center rounded px-1.5 transition-colors cursor-pointer ${stateClasses} ${className ?? ''}`}
+      >
+        {children}
+      </button>
+
+      {anchor &&
+        createPortal(
+          <div
+            ref={tooltipRef}
+            role="tooltip"
+            style={{
+              top: anchor.top,
+              left: clampedX ?? anchor.centerX,
+              transform: 'translateX(-50%)',
+            }}
+            className="pointer-events-none fixed z-[var(--z-overlay)] flex items-center gap-2 whitespace-nowrap rounded border border-[#232B3B] bg-[#0D111A] px-2 py-1 text-[11px] shadow-xl"
+          >
+            <span className="font-medium text-[#DCE4EC]">{label}</span>
+            {syntax && <code className="font-mono text-[10px] text-[#8B9BB0]">{syntax}</code>}
+            {shortcut && (
+              <kbd className="rounded border border-[#232B3B] bg-[#141A26] px-1 py-0.5 font-mono text-[10px] text-[#FFC20D]">
+                {shortcut}
+              </kbd>
+            )}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

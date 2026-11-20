@@ -118,6 +118,51 @@ export function DashboardView({ onOpenCalendar }: DashboardViewProps) {
     };
   }, [widgetsMap]);
 
+  // Refrescar widgets en vivo cuando se restaura una tarea o pestaña desde la Papelera
+  useEffect(() => {
+    let cancelled = false;
+    const off = widgetBus.on('trash:restored', (data) => {
+      if (
+        data.type !== 'todo_task' &&
+        data.type !== 'todo_tab' &&
+        data.type !== 'pomodoro_tab'
+      ) {
+        return;
+      }
+      if (data.widgetId) {
+        const pendingTimer = updateTimersRef.current.get(data.widgetId);
+        if (pendingTimer) {
+          clearTimeout(pendingTimer);
+          updateTimersRef.current.delete(data.widgetId);
+        }
+      }
+      void widgetsApi
+        .fetchWidgets()
+        .then((freshList) => {
+          if (cancelled) return;
+          setWidgetsMap((prev) => {
+            const next = { ...prev };
+            const types = ['todo-list', 'pomodoro', 'habit-tracker', 'calendar'] as const;
+            for (const type of types) {
+              const preferred = data.widgetId
+                ? freshList.find((w) => w.type === type && !w.deletedAt && w.id === data.widgetId)
+                : undefined;
+              const match = preferred ?? freshList.find((w) => w.type === type && !w.deletedAt);
+              if (match) {
+                next[type] = match;
+              }
+            }
+            return next;
+          });
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+      off();
+    };
+  }, []);
+
   // Guardado debounced de la configuración de un widget
   const handleConfigChange = useCallback(
     (widgetId: string, type: string, newConfig: Record<string, unknown>) => {
@@ -183,6 +228,7 @@ export function DashboardView({ onOpenCalendar }: DashboardViewProps) {
                     onConfigChange={(newCfg) =>
                       handleConfigChange(todoWidget.id, 'todo-list', newCfg)
                     }
+                    widgetId={todoWidget.id}
                   />
                 )}
               </div>

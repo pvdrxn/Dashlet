@@ -18,6 +18,7 @@ import {
   FiFileText,
 } from 'react-icons/fi';
 import { WidgetInternalTabs } from '../../components/WidgetInternalTabs';
+import * as trashApi from '../../api/trash';
 import { widgetBus } from '../widget-bus';
 import { getLiveConfig, subscribeLiveConfig } from '../live-config';
 import {
@@ -247,6 +248,31 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
   const handleDeleteTab = useCallback(
     (id: string) => {
       if (rawTabs.length <= 1) return;
+      const deletedTab = rawTabs.find((t) => t.id === id);
+      if (deletedTab) {
+        const rawConfigTab = Array.isArray(config.tabs)
+          ? (config.tabs as Record<string, unknown>[]).find((t) => t && t.id === id)
+          : undefined;
+        const snapshot: PomodoroTabItem = {
+          ...(rawConfigTab ?? {}),
+          ...deletedTab,
+          ...(id === activeTabId ? c : {}),
+        };
+        const cycles = snapshot.cycleCount ?? 0;
+        const workMin = snapshot.workMinutes ?? 25;
+        void trashApi
+          .createTrashItem({
+            type: 'pomodoro_tab',
+            title: snapshot.name.trim() || 'Timer',
+            subtitle: `${cycles} ciclos · ${cycles * workMin} min`,
+            payload: {
+              ...(widgetId ? { widgetId } : {}),
+              tab: snapshot,
+            },
+          })
+          .catch(() => {});
+      }
+
       const nextTabs = rawTabs.filter((t) => t.id !== id);
       const nextActive = nextTabs.find((t) => t.id === activeTabId) ?? nextTabs[0];
       const nextNorm = normalizeConfig(nextActive);
@@ -259,7 +285,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
         title: nextActive.name,
       });
     },
-    [rawTabs, activeTabId, config, onConfigChange],
+    [rawTabs, activeTabId, config, onConfigChange, c, widgetId],
   );
 
   /*
@@ -547,7 +573,6 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
           onAddTab={handleAddTab}
           onRenameTab={handleRenameTab}
           onDeleteTab={handleDeleteTab}
-          maxTabs={3}
           addLabel="Nuevo timer"
         />
         <button
@@ -679,7 +704,6 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
         onAddTab={handleAddTab}
         onRenameTab={handleRenameTab}
         onDeleteTab={handleDeleteTab}
-        maxTabs={3}
         addLabel="Nuevo timer"
       />
       <div className="flex flex-1 flex-col items-center justify-center min-h-0">

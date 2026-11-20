@@ -53,7 +53,7 @@ export class NotesController {
 
   @Delete(':filename')
   @HttpCode(HttpStatus.NO_CONTENT)
-  deleteNote(@Param('filename') filename: string): void {
-    this.notesService.deleteNote(filename);
+  async deleteNote(@Param('filename') filename: string): Promise<void> {
+    await this.notesService.deleteNote(filename);
   }
 }

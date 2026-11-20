@@ -38,6 +38,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // Métodos de visibilidad y compatibilidad
+  openExternal: (url) => {
+    ipcRenderer.send('open-external', url);
+  },
   notify: ({ title, body } = {}) => {
     ipcRenderer.send('desktop-notify', { title, body });
   },

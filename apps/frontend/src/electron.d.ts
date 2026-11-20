@@ -19,6 +19,7 @@ export interface ElectronAPI {
   getMetricsSync?: () => DesktopMetrics | null;
   hideWindow?: () => void;
   showWindow?: () => void;
+  openExternal?: (url: string) => void;
   notify?: (payload: { title: string; body: string }) => void;
   onEscapePressed?: (callback: () => void) => () => void;
 }

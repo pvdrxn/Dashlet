@@ -1,3 +1,5 @@
+import type { TrashItemType } from '@widget-master/shared';
+
 type BusEvents = {
   'timer:start': { taskId: string; taskName: string; technique: string };
   'timer:pause': { taskId: string };
@@ -52,6 +54,7 @@ type BusEvents = {
     }[];
   };
   'notes:changed': { filename?: string };
+  'trash:restored': { type: TrashItemType; widgetId?: string; filename?: string };
   'pomodoro:toggle': Record<string, never>;
   'toast:show': { title: string; body?: string; variant?: 'info' | 'reminder' | 'success' };
 };

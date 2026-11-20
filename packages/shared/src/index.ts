@@ -901,3 +901,32 @@ export interface DailyNoteDto {
   date: string;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Papelera Unificada (Trash)                                                 */
+/* -------------------------------------------------------------------------- */
+
+export type TrashItemType = 'todo_task' | 'todo_tab' | 'pomodoro_tab' | 'note';
+
+export interface TrashItemDto {
+  id: string;
+  type: TrashItemType;
+  title: string;
+  subtitle: string | null;
+  payload: Record<string, unknown>;
+  deletedAt: string;
+}
+
+export interface CreateTrashItemDto {
+  type: TrashItemType;
+  title: string;
+  subtitle?: string | null;
+  payload: Record<string, unknown>;
+}
+
+export interface RestoreTrashResultDto {
+  id: string;
+  type: TrashItemType;
+  widgetId?: string;
+  filename?: string;
+}
+

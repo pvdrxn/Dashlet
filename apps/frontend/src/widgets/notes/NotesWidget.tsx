@@ -38,7 +38,40 @@ function sanitizeContent(html: string): string {
       list.replaceWith(div);
     }
   });
+  template.content.querySelectorAll('a').forEach((anchor) => {
+    anchor.setAttribute('target', '_blank');
+    anchor.setAttribute('rel', 'noopener noreferrer');
+    const href = anchor.getAttribute('href');
+    if (href && !anchor.getAttribute('title')) {
+      anchor.setAttribute('title', href);
+    }
+  });
   return template.innerHTML;
+}
+
+function getSelectedAnchor(editor: HTMLElement | null): HTMLAnchorElement | null {
+  if (!editor) return null;
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+
+  const container =
+    range.commonAncestorContainer instanceof Element
+      ? range.commonAncestorContainer
+      : range.commonAncestorContainer.parentElement;
+  const parentAnchor = container?.closest('a');
+  if (parentAnchor && editor.contains(parentAnchor)) {
+    return parentAnchor;
+  }
+
+  const anchors = editor.querySelectorAll('a');
+  for (const a of anchors) {
+    if (range.intersectsNode(a)) {
+      return a;
+    }
+  }
+
+  return null;
 }
 
 export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }: NotesWidgetProps) {
@@ -46,7 +79,7 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
   const editorRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editingRef = useRef(false);
-  const [formats, setFormats] = useState({ bold: false, italic: false, underline: false });
+  const [formats, setFormats] = useState({ bold: false, italic: false, underline: false, link: false });
   const [linkMenu, setLinkMenu] = useState<{ top: number; left: number } | null>(null);
   const [linkUrl, setLinkUrl] = useState('');
   const [align, setAlign] = useState(0);
@@ -616,6 +649,7 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
         bold: document.queryCommandState('bold'),
         italic: document.queryCommandState('italic'),
         underline: document.queryCommandState('underline'),
+        link: Boolean(getSelectedAnchor(editorRef.current)),
       });
       setAlign(
         document.queryCommandState('justifyCenter')
@@ -658,6 +692,34 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
   const linkRangeRef = useRef<Range | null>(null);
   const linkMenuRef = useRef<HTMLDivElement>(null);
 
+  const removeLinkAtSelection = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const selection = window.getSelection();
+    const range = linkRangeRef.current || (selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null);
+
+    document.execCommand('unlink');
+
+    if (range) {
+      const anchors = Array.from(editor.querySelectorAll('a'));
+      for (const a of anchors) {
+        if (range.intersectsNode(a) || a.contains(range.commonAncestorContainer)) {
+          const parent = a.parentNode;
+          if (parent) {
+            while (a.firstChild) {
+              parent.insertBefore(a.firstChild, a);
+            }
+            parent.removeChild(a);
+          }
+        }
+      }
+    }
+
+    scheduleSave(editor.innerHTML);
+    setFormats((prev) => ({ ...prev, link: false }));
+    setLinkMenu(null);
+  }, [scheduleSave]);
+
   const openLinkMenu = useCallback(() => {
     if (!editorRef.current) return;
     const selection = window.getSelection();
@@ -675,19 +737,64 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
     setLinkMenu({ top: rect.bottom + 4, left: rect.left });
   }, []);
 
+  const handleLinkButtonClick = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const anchor = getSelectedAnchor(editor);
+    if (anchor) {
+      removeLinkAtSelection();
+    } else {
+      openLinkMenu();
+    }
+  }, [openLinkMenu, removeLinkAtSelection]);
+
   const applyLink = useCallback(() => {
     const rawUrl = linkUrl.trim();
     const range = linkRangeRef.current;
     const editor = editorRef.current;
-    if (!rawUrl || !range || !editor) return;
+    if (!range || !editor) return;
+
+    if (!rawUrl) {
+      removeLinkAtSelection();
+      return;
+    }
+
     const url = /^[a-z][a-z0-9+.-]*:/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     const fragment = range.extractContents();
     const anchor = document.createElement('a');
     anchor.href = url;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    anchor.title = url;
     anchor.appendChild(fragment);
     range.insertNode(anchor);
     scheduleSave(editor.innerHTML);
-  }, [linkUrl, scheduleSave]);
+    setFormats((prev) => ({ ...prev, link: true }));
+  }, [linkUrl, scheduleSave, removeLinkAtSelection]);
+
+  const handleOpenLink = useCallback((rawUrl: string) => {
+    let url = rawUrl.trim();
+    if (!url) return;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+      url = `https://${url}`;
+    }
+    // Entorno Electron desktop
+    if (window.electronAPI?.openExternal) {
+      window.electronAPI.openExternal(url);
+      return;
+    }
+    // Entorno Web
+    const win = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+  }, []);
 
   
   useEffect(() => {
@@ -772,9 +879,15 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={openLinkMenu}
-              className="rounded p-1 text-gray-400 hover:bg-gray-700 hover:text-gray-200"
-              aria-label="Insert link"
+              onClick={handleLinkButtonClick}
+              className={`rounded p-1 transition-colors cursor-pointer ${
+                formats.link
+                  ? 'bg-gray-700 text-p2'
+                  : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+              }`}
+              title={formats.link ? 'Eliminar enlace' : 'Insertar enlace'}
+              aria-label={formats.link ? 'Eliminar enlace' : 'Insertar enlace'}
+              aria-pressed={formats.link}
             >
               <FiLink size={14} />
             </button>
@@ -926,20 +1039,38 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
           onInput={handleInput}
           onKeyDown={handleEditorKeyDown}
           onClick={(e) => {
-            const el = e.target as HTMLElement;
-            const anchor = el.closest('a') as HTMLAnchorElement | null;
-            if (anchor?.href) {
+            const target = e.target as Node | null;
+            const anchor = (target instanceof Element ? target.closest('a') : target?.parentElement?.closest('a')) as HTMLAnchorElement | null;
+            if (anchor) {
+              const sel = window.getSelection();
+              if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+                return;
+              }
               e.preventDefault();
-              const url = anchor.href;
-              const win = window.open(url, '_blank', 'noopener,noreferrer');
-              if (!win) {
-                window.location.href = url;
+              e.stopPropagation();
+              const rawUrl = anchor.getAttribute('href') || anchor.href;
+              if (rawUrl) {
+                handleOpenLink(rawUrl);
+              }
+            }
+          }}
+          onAuxClick={(e) => {
+            if (e.button === 1) {
+              const target = e.target as Node | null;
+              const anchor = (target instanceof Element ? target.closest('a') : target?.parentElement?.closest('a')) as HTMLAnchorElement | null;
+              if (anchor) {
+                e.preventDefault();
+                e.stopPropagation();
+                const rawUrl = anchor.getAttribute('href') || anchor.href;
+                if (rawUrl) {
+                  handleOpenLink(rawUrl);
+                }
               }
             }
           }}
           spellCheck={false}
           data-placeholder="Write your notes here..."
-          className="relative z-[1] min-h-[140px] w-full px-1 py-1.5 text-sm leading-[1.4] text-gray-200 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-gray-500/40 [font-family:inherit] [&_h1]:my-1 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:text-gray-100 [&_h2]:my-1 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-gray-100 [&_h3]:my-0.5 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-gray-100 [&_a]:text-gray-100 [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul.dash-list]:list-none [&_ul.dash-list_li]:relative [&_ul.dash-list_li]:pl-4 [&_ul.dash-list_li:before]:absolute [&_ul.dash-list_li:before]:left-0 [&_ul.dash-list_li:before]:content-['-'] [&:empty:before]:pointer-events-none [&:empty:before]:absolute [&:empty:before]:content-[attr(data-placeholder)] [&:empty:before]:text-gray-500"
+          className="relative z-[1] min-h-[140px] w-full px-1 py-1.5 text-sm leading-[1.4] text-gray-200 whitespace-pre-wrap break-words [overflow-wrap:anywhere] [word-break:break-word] focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-gray-500/40 [font-family:inherit] [&_h1]:my-1 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:text-gray-100 [&_h2]:my-1 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-gray-100 [&_h3]:my-0.5 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-gray-100 [&_a]:text-blue-400 [&_a]:underline [&_a]:cursor-pointer hover:[&_a]:text-blue-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul.dash-list]:list-none [&_ul.dash-list_li]:relative [&_ul.dash-list_li]:pl-4 [&_ul.dash-list_li:before]:absolute [&_ul.dash-list_li:before]:left-0 [&_ul.dash-list_li:before]:content-['-'] [&:empty:before]:pointer-events-none [&:empty:before]:absolute [&:empty:before]:content-[attr(data-placeholder)] [&:empty:before]:text-gray-500"
           aria-label="Note content"
         />
       </div>
@@ -957,9 +1088,12 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
             spellCheck={false}
             onChange={(e) => setLinkUrl(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') {
+              if (e.key === 'Enter') {
                 e.preventDefault();
                 applyLink();
+                setLinkMenu(null);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
                 setLinkMenu(null);
               }
             }}
@@ -967,6 +1101,21 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
             className="w-44 rounded border border-gray-600 bg-gray-700 px-2 py-1 text-xs text-gray-200 outline-none focus:border-gray-400 placeholder-gray-500"
             aria-label="Link URL"
           />
+          {linkUrl && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                removeLinkAtSelection();
+                setLinkMenu(null);
+              }}
+              className="p-1 rounded text-red-400 hover:bg-gray-700 hover:text-red-300 transition-colors cursor-pointer"
+              title="Eliminar enlace"
+              aria-label="Eliminar enlace"
+            >
+              <FiX size={14} />
+            </button>
+          )}
         </div>
       )}
 
@@ -1081,13 +1230,17 @@ export const NotesWidget = memo(function NotesWidget({ config, onConfigChange }:
                   onClick={() => {
                     setMoreMenuOpen(false);
                     setMoreMenuPos(null);
-                    openLinkMenu();
+                    handleLinkButtonClick();
                   }}
-                  className="flex-1 flex items-center justify-center gap-1 rounded py-1 px-1.5 text-gray-400 hover:bg-gray-700 hover:text-gray-200 cursor-pointer"
-                  title="Insertar enlace"
+                  className={`flex-1 flex items-center justify-center gap-1 rounded py-1 px-1.5 transition-colors cursor-pointer ${
+                    formats.link
+                      ? 'bg-gray-700 text-p2'
+                      : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                  }`}
+                  title={formats.link ? 'Eliminar enlace' : 'Insertar enlace'}
                 >
                   <FiLink size={13} />
-                  <span>Enlace</span>
+                  <span>{formats.link ? 'Quitar enlace' : 'Enlace'}</span>
                 </button>
               )}
             </div>

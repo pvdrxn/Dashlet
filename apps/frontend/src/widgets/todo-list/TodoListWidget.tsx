@@ -22,12 +22,13 @@ import {
   FiClock,
   FiX,
 } from 'react-icons/fi';
-import { tagColorHex, type TagDto } from '@widget-master/shared';
+import { tagColorHex, type TagDto, type CreateTrashItemDto } from '@widget-master/shared';
 import { widgetBus } from '../widget-bus';
 import { WidgetInternalTabs } from '../../components/WidgetInternalTabs';
 import { linkedTaskIds } from '../pomodoro/timer';
 import * as calendarApi from '../../api/calendar';
 import * as tagsApi from '../../api/tags';
+import * as trashApi from '../../api/trash';
 import {
   dateKey,
   formatHour,
@@ -89,6 +90,7 @@ interface TodoListConfig {
 interface TodoListWidgetProps {
   config: Record<string, unknown>;
   onConfigChange: (config: Record<string, unknown>) => void;
+  widgetId?: string;
 }
 
 function ensureUniqueIds(items: TodoItem[]): TodoItem[] {
@@ -446,10 +448,10 @@ const TaskRowContent = memo(function TaskRowContent({
         <button
           type="button"
           onClick={() => removeItem(item.id)}
-          className="invisible mr-1 text-base text-gray-500 group-hover/item:visible hover:text-danger"
+          className="invisible mr-1 text-base text-gray-500 group-hover/item:visible hover:text-danger cursor-pointer"
           aria-label={`Delete task ${item.text}`}
         >
-          &#x2715;
+          <FiTrash2 size={13} />
         </button>
       </div>
     </>
@@ -591,7 +593,11 @@ const StaticItemRow = memo(function StaticItemRow({
   );
 });
 
-export const TodoListWidget = memo(function TodoListWidget({ config, onConfigChange }: TodoListWidgetProps) {
+export const TodoListWidget = memo(function TodoListWidget({
+  config,
+  onConfigChange,
+  widgetId,
+}: TodoListWidgetProps) {
   const cfg = (config ?? {}) as TodoListConfig;
   const rawTabs: TodoTab[] = useMemo(() => {
     if (Array.isArray(cfg.tabs) && cfg.tabs.length > 0) {
@@ -827,6 +833,27 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
     (id: string) => {
       if (rawTabs.length <= 1) return;
       const removedTab = rawTabs.find((t) => t.id === id);
+      if (removedTab) {
+        const total = removedTab.items.length;
+        const done = removedTab.items.filter((i) => i.completed).length;
+        const countLabel = `${total} ${total === 1 ? 'tarea' : 'tareas'}`;
+        const subtitle =
+          done > 0
+            ? `${countLabel} · ${done} ${done === 1 ? 'completada' : 'completadas'}`
+            : countLabel;
+        void trashApi
+          .createTrashItem({
+            type: 'todo_tab',
+            title: removedTab.name.trim() || 'Lista',
+            subtitle,
+            payload: {
+              ...(widgetId ? { widgetId } : {}),
+              tab: removedTab,
+            },
+          })
+          .catch(() => {});
+      }
+
       const removedTabIds = new Set((removedTab?.items ?? []).map((i) => i.id));
       const nextTabs = rawTabs.filter((t) => t.id !== id);
       const nextActiveId = activeTabId === id ? nextTabs[0].id : activeTabId;
@@ -844,7 +871,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
         if (linkedTaskIds().has(tid)) widgetBus.emit('task:deleted', { taskId: tid });
       }
     },
-    [rawTabs, activeTabId, config, onConfigChange],
+    [rawTabs, activeTabId, config, onConfigChange, widgetId],
   );
 
   const activeItem = activeId ? items.find((i) => i.id === activeId) ?? null : null;
@@ -976,7 +1003,28 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
     widgetBus.emit('task:rename', { taskId: id, taskName: text });
   }, [items, saveItems]);
 
-  const deleteNow = useCallback((id: string) => {
+  const deleteNow = useCallback((id: string, options?: { sendToTrash?: boolean }) => {
+    if (options?.sendToTrash) {
+      const targetItem = items.find((item) => item.id === id);
+      if (targetItem) {
+        const activeTab = currentTab ?? { id: activeTabId, name: 'General', items };
+        void trashApi
+          .createTrashItem({
+            type: 'todo_task',
+            title: targetItem.text.trim() || 'Sin título',
+            subtitle: targetItem.completed
+              ? `Completada · Tab: ${activeTab.name}`
+              : `Tab: ${activeTab.name}`,
+            payload: {
+              ...(widgetId ? { widgetId } : {}),
+              tabId: activeTab.id,
+              tabName: activeTab.name,
+              item: targetItem,
+            },
+          })
+          .catch(() => {});
+      }
+    }
     /*
      * UNA sola escritura. `activeTaskId` entra en el MISMO objeto que los items y
      * no en una segunda llamada: dos escrituras con el mismo `config` viejo, la
@@ -995,7 +1043,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
      * no existe en ninguna parte.
      */
     widgetBus.emit('task:deleted', { taskId: id });
-  }, [config.activeTaskId, items, saveItems]);
+  }, [config.activeTaskId, items, saveItems, currentTab, activeTabId, widgetId]);
 
   const handleConfirmSchedule = useCallback(async () => {
     if (!scheduleTarget || scheduling) return;
@@ -1039,7 +1087,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
        * el modal ya de por si es un paso extra que la mayoria de las veces no corresponde.
        */
       if (!linkedTaskIds().has(id)) {
-        deleteNow(id);
+        deleteNow(id, { sendToTrash: true });
         return;
       }
       const text = items.find((item) => item.id === id)?.text ?? '';
@@ -1049,9 +1097,24 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
   );
 
   const clearCompleted = useCallback(() => {
-    const removedIds = new Set(
-      items.filter((item) => item.completed).map((item) => item.id),
-    );
+    const completedItems = items.filter((item) => item.completed);
+    if (completedItems.length > 0) {
+      const activeTab = currentTab ?? { id: activeTabId, name: 'General', items };
+      const dtos: CreateTrashItemDto[] = completedItems.map((item) => ({
+        type: 'todo_task',
+        title: item.text.trim() || 'Sin título',
+        subtitle: `Completada · Tab: ${activeTab.name}`,
+        payload: {
+          ...(widgetId ? { widgetId } : {}),
+          tabId: activeTab.id,
+          tabName: activeTab.name,
+          item,
+        },
+      }));
+      void trashApi.createTrashItemsBatch(dtos).catch(() => {});
+    }
+
+    const removedIds = new Set(completedItems.map((item) => item.id));
     const activeId = config.activeTaskId;
     const wasActive = typeof activeId === 'string' && removedIds.has(activeId);
     /* Una sola escritura, igual que en `deleteNow`: `activeTaskId` va en el mismo
@@ -1076,7 +1139,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
       if (linkedTaskIds().has(id)) widgetBus.emit('task:deleted', { taskId: id });
     }
     setConfirmClear(false);
-  }, [config.activeTaskId, items, saveItems]);
+  }, [config.activeTaskId, items, saveItems, currentTab, activeTabId, widgetId]);
 
   const toggleIndent = useCallback((id: string) => {
     const index = items.findIndex((i) => i.id === id);
@@ -1273,7 +1336,6 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
         onAddTab={handleAddTab}
         onRenameTab={handleRenameTab}
         onDeleteTab={handleDeleteTab}
-        maxTabs={3}
         addLabel="Nueva lista"
       />
 
@@ -1479,7 +1541,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
               <button
                 type="button"
                 onClick={() => {
-                  deleteNow(pendingDelete.id);
+                  deleteNow(pendingDelete.id, { sendToTrash: true });
                   setPendingDelete(null);
                 }}
                 className="rounded bg-danger px-2.5 py-1 text-xs text-white hover:bg-danger/80"

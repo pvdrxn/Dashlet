@@ -207,3 +207,15 @@ model DataRow {
 
   @@index([tableId, position])
 }
+
+model TrashItem {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  subtitle  String?
+  payload   String
+  deletedAt DateTime @default(now())
+
+  @@index([userId, deletedAt])
+}

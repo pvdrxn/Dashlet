@@ -9,7 +9,11 @@ import {
   FiCalendar,
   FiSearch,
   FiX,
-  FiEye,
+  FiLink,
+  FiList,
+  FiCheckSquare,
+  FiCode,
+  FiMinus,
 } from 'react-icons/fi';
 import {
   fetchNotes,
@@ -22,7 +26,13 @@ import {
 import type { NoteFileDto } from '@widget-master/shared';
 import { dateKey } from '../../views/calendar/date-utils';
 import { widgetBus } from '../../widgets/widget-bus';
-import { MarkdownPreview } from './MarkdownPreview';
+import { FormatToolbarButton } from './FormatToolbarButton';
+import {
+  RichMarkdownEditor,
+  EMPTY_ACTIVE_FORMATS,
+  type ActiveFormats,
+  type RichMarkdownEditorHandle,
+} from './RichMarkdownEditor';
 
 export interface LocalNotesModuleProps {
   className?: string;
@@ -37,13 +47,14 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
   const [savingStatus, setSavingStatus] = useState<'saved' | 'saving' | 'idle'>('idle');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [editorMode, setEditorMode] = useState<'edit' | 'preview'>('edit');
+  const [activeFormats, setActiveFormats] = useState<ActiveFormats>(EMPTY_ACTIVE_FORMATS);
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDirtyRef = useRef(false);
   const activeFilenameRef = useRef<string | null>(null);
   const searchQueryRef = useRef('');
   const isFirstSearchRef = useRef(true);
+  const editorRef = useRef<RichMarkdownEditorHandle>(null);
 
   activeFilenameRef.current = activeFilename;
   searchQueryRef.current = searchQuery;
@@ -57,8 +68,8 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
 
       const toSelect = selectFilename ?? (list.length > 0 ? list[0].filename : null);
       if (toSelect) {
-        setActiveFilename(toSelect);
         const note = await fetchNoteContent(toSelect);
+        setActiveFilename(note.filename);
         setTitleDraft(note.filename.replace(/\.(md|txt)$/i, ''));
         setContentDraft(note.content || '');
       } else {
@@ -104,9 +115,19 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
       void fetchNotes(searchQueryRef.current)
         .then((list) => setNotes(list))
         .catch(() => {});
-      if (filename && filename === activeFilenameRef.current && !isDirtyRef.current) {
+      if (
+        filename &&
+        (filename === activeFilenameRef.current || !activeFilenameRef.current) &&
+        !isDirtyRef.current
+      ) {
+        const selectingNew = !activeFilenameRef.current;
         void fetchNoteContent(filename)
           .then((note) => {
+            if (selectingNew) {
+              setActiveFilename(note.filename);
+              setTitleDraft(note.filename.replace(/\.(md|txt)$/i, ''));
+              setSavingStatus('idle');
+            }
             setContentDraft(note.content || '');
           })
           .catch(() => {});
@@ -129,9 +150,9 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
     }
 
     try {
-      setActiveFilename(filename);
       const note = await fetchNoteContent(filename);
       const baseTitle = note.filename.replace(/\.(md|txt)$/i, '');
+      setActiveFilename(note.filename);
       setTitleDraft(baseTitle);
       setContentDraft(note.content || '');
       setSavingStatus('idle');
@@ -258,25 +279,13 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
     triggerAutoSave(val, contentDraft);
   };
 
-  const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const val = e.target.value;
-    setContentDraft(val);
-    triggerAutoSave(titleDraft, val);
-  };
-
-  const handleToggleCheckbox = (lineIndex: number) => {
-    const normalized = contentDraft.replace(/\r\n/g, '\n');
-    const lines = normalized.split('\n');
-    const line = lines[lineIndex];
-    if (line === undefined) return;
-    const match = /^(\s*[-*]\s+\[)([ xX])(\].*)$/.exec(line);
-    if (!match) return;
-    const nextMark = match[2].toLowerCase() === 'x' ? ' ' : 'x';
-    lines[lineIndex] = `${match[1]}${nextMark}${match[3]}`;
-    const nextContent = lines.join('\n');
-    setContentDraft(nextContent);
-    triggerAutoSave(titleDraft, nextContent);
-  };
+  const handleRichContentChange = useCallback(
+    (nextMarkdown: string) => {
+      setContentDraft(nextMarkdown);
+      triggerAutoSave(titleDraft, nextMarkdown);
+    },
+    [titleDraft, triggerAutoSave],
+  );
 
   return (
     <div
@@ -414,34 +423,6 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                 />
               </div>
 
-              {/* Toggle Editar / Vista previa Markdown */}
-              <div className="mr-2 flex shrink-0 items-center gap-0.5 rounded-md border border-[#232B3B] bg-[#182030] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setEditorMode('edit')}
-                  className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                    editorMode === 'edit'
-                      ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                      : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
-                  }`}
-                >
-                  <FiEdit3 size={10} />
-                  <span>Editar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditorMode('preview')}
-                  className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                    editorMode === 'preview'
-                      ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                      : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
-                  }`}
-                >
-                  <FiEye size={10} />
-                  <span>Vista previa</span>
-                </button>
-              </div>
-
               {/* Indicador de guardado */}
               <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#8B9BB0] shrink-0">
                 {savingStatus === 'saving' && (
@@ -460,23 +441,158 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
               </div>
             </div>
 
-            {/* Área de texto / Vista previa Markdown */}
-            <div className="flex-1 min-h-0 overflow-hidden p-4">
-              {editorMode === 'edit' ? (
-                <textarea
-                  value={contentDraft}
-                  onChange={handleContentChange}
-                  placeholder="Escribe tus notas, reflexiones o diario aquí (formato markdown admitido)..."
-                  className="h-full w-full resize-none bg-transparent font-sans text-xs leading-relaxed text-[#DCE4EC] placeholder-[#8B9BB0]/40 outline-none select-text"
-                />
-              ) : (
-                <div className="h-full overflow-y-auto pr-1 select-text">
-                  <MarkdownPreview
-                    content={contentDraft}
-                    onToggleCheckbox={handleToggleCheckbox}
-                  />
-                </div>
-              )}
+            {/* Barra de formateo Markdown */}
+            <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-[#232B3B] bg-[#141A26] px-3 scrollbar-none select-none">
+              {/* Grupo 1: Estructura */}
+              <FormatToolbarButton
+                label="Encabezado"
+                syntax="# / ## / ###"
+                active={activeFormats.heading > 0}
+                onClick={() => editorRef.current?.cycleHeading()}
+                className="text-xs font-bold"
+              >
+                {activeFormats.heading > 0 ? `H${activeFormats.heading}` : 'H'}
+              </FormatToolbarButton>
+
+              <div className="mx-1 h-4 w-px shrink-0 bg-[#232B3B]" />
+
+              {/* Grupo 2: Formato inline */}
+              <FormatToolbarButton
+                label="Negrita"
+                syntax="**texto**"
+                shortcut="Ctrl+B"
+                active={activeFormats.bold}
+                onClick={() => editorRef.current?.toggleBold()}
+                className="text-xs font-bold"
+              >
+                B
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Cursiva"
+                syntax="*texto*"
+                shortcut="Ctrl+I"
+                active={activeFormats.italic}
+                onClick={() => editorRef.current?.toggleItalic()}
+                className="font-serif text-xs italic"
+              >
+                I
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Tachado"
+                syntax="~~texto~~"
+                shortcut="Ctrl+Shift+X"
+                active={activeFormats.strike}
+                onClick={() => editorRef.current?.toggleStrike()}
+                className="text-xs line-through"
+              >
+                S
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Código"
+                syntax="`código`"
+                shortcut="Ctrl+E"
+                active={activeFormats.code}
+                onClick={() => editorRef.current?.toggleInlineCode()}
+                className="font-mono text-[10px] font-medium"
+              >
+                &lt;/&gt;
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Resaltar"
+                syntax="==texto=="
+                shortcut="Ctrl+Shift+H"
+                active={activeFormats.highlight}
+                onClick={() => editorRef.current?.toggleHighlight()}
+                className="hover:bg-[#FFC20D]/15 hover:text-[#FFC20D]"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m9 11-6 6v3h9l3-3" />
+                  <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+                </svg>
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Enlace"
+                syntax="[texto](url)"
+                shortcut="Ctrl+K"
+                active={activeFormats.link}
+                onClick={() => editorRef.current?.openLinkEditor()}
+              >
+                <FiLink size={12} />
+              </FormatToolbarButton>
+
+              <div className="mx-1 h-4 w-px shrink-0 bg-[#232B3B]" />
+
+              {/* Grupo 3: Bloques y Listas */}
+              <FormatToolbarButton
+                label="Lista"
+                syntax="- "
+                active={activeFormats.ul}
+                onClick={() => editorRef.current?.toggleBulletList()}
+              >
+                <FiList size={12} />
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Lista numerada"
+                syntax="1. "
+                active={activeFormats.ol}
+                onClick={() => editorRef.current?.toggleOrderedList()}
+                className="font-mono text-[10px] font-medium"
+              >
+                1.
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Checklist"
+                syntax="- [ ] "
+                active={activeFormats.checklist}
+                onClick={() => editorRef.current?.toggleChecklist()}
+              >
+                <FiCheckSquare size={12} />
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Cita"
+                syntax="> "
+                active={activeFormats.quote}
+                onClick={() => editorRef.current?.toggleQuote()}
+                className="font-mono text-xs"
+              >
+                &gt;
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Bloque de código"
+                syntax="```"
+                active={activeFormats.codeBlock}
+                onClick={() => editorRef.current?.toggleCodeBlock()}
+              >
+                <FiCode size={12} />
+              </FormatToolbarButton>
+              <FormatToolbarButton
+                label="Separador"
+                syntax="---"
+                onClick={() => editorRef.current?.insertDivider()}
+              >
+                <FiMinus size={12} />
+              </FormatToolbarButton>
+            </div>
+
+            {/* Vista única editable WYSIWYG */}
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <RichMarkdownEditor
+                ref={editorRef}
+                noteKey={activeFilename}
+                content={contentDraft}
+                onChange={handleRichContentChange}
+                onActiveFormatsChange={setActiveFormats}
+              />
             </div>
           </>
         ) : (

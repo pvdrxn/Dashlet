@@ -26,7 +26,7 @@ export function WidgetInternalTabs({
   onAddTab,
   onRenameTab,
   onDeleteTab,
-  maxTabs = 3,
+  maxTabs,
   addLabel = 'Nueva pestaña',
   extraRight,
   className = '',
@@ -67,7 +67,7 @@ export function WidgetInternalTabs({
     }
   };
 
-  const canAdd = onAddTab && tabs.length < maxTabs;
+  const canAdd = Boolean(onAddTab) && (maxTabs === undefined || tabs.length < maxTabs);
 
   return (
     <div

@@ -8,6 +8,7 @@ const {
   screen,
   nativeImage,
   Notification,
+  shell,
 } = require('electron');
 const { fork } = require('child_process');
 const path = require('path');
@@ -285,6 +286,14 @@ function setupIpc() {
     });
     notification.show();
   });
+
+  ipcMain.on('open-external', (_event, url) => {
+    if (typeof url === 'string' && /^(https?|mailto):/i.test(url)) {
+      shell.openExternal(url).catch((err) => {
+        console.error('Failed to open external url:', err);
+      });
+    }
+  });
 }
 
 async function createWindow(frontendUrl) {
@@ -318,6 +327,15 @@ async function createWindow(frontendUrl) {
     if (input.key === 'F11' && input.type === 'keyDown') {
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
     }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('http:') || url.startsWith('https:') || url.startsWith('mailto:')) {
+      shell.openExternal(url).catch((err) => {
+        console.error('Failed to open external url via window.open:', err);
+      });
+    }
+    return { action: 'deny' };
   });
 
   mainWindow.on('maximize', () => {

@@ -6,6 +6,7 @@ import { CalendarModule } from './calendar/calendar.module';
 import { TablesModule } from './tables/tables.module';
 import { StatsModule } from './stats/stats.module';
 import { NotesModule } from './notes/notes.module';
+import { TrashModule } from './trash/trash.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { NotesModule } from './notes/notes.module';
     TablesModule,
     StatsModule,
     NotesModule,
+    TrashModule,
   ],
 })
 export class AppModule {}
