@@ -107,6 +107,12 @@ export interface CalendarEventDto {
    * la red.
    */
   tagId: string | null;
+  /** Minutos antes del evento para recordatorio (0..1440), o `null` si desactivado. */
+  reminderMinBefore?: number | null;
+  /** ID opcional de tarea de `TodoListWidget` vinculada a este bloque. */
+  linkedTodoId?: string | null;
+  /** Si el bloque/evento fue completado. */
+  completed: boolean;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -122,6 +128,12 @@ export interface CreateCalendarEventDto {
   title: string;
   /** Etiqueta a asignar. Si no viene, el bloque nace sin etiqueta. */
   tagId?: string | null;
+  /** Minutos antes del evento para recordatorio (0..1440), o `null`. */
+  reminderMinBefore?: number | null;
+  /** ID opcional de tarea de `TodoListWidget` vinculada a este bloque. */
+  linkedTodoId?: string | null;
+  /** Estado completado inicial (por defecto false). */
+  completed?: boolean;
 }
 
 export interface UpdateCalendarEventDto {
@@ -137,10 +149,18 @@ export interface UpdateCalendarEventDto {
    * guardado.
    */
   tagId?: string | null;
+  reminderMinBefore?: number | null;
+  linkedTodoId?: string | null;
+  completed?: boolean;
 }
 
 /** Duracion por defecto de un bloque: una hora. */
 export const DEFAULT_DURATION_MIN = 60;
+
+/** Presets de recordatorio en minutos antes del evento. */
+export const REMINDER_PRESETS = [0, 5, 10, 15, 30, 60] as const;
+
+export type ReminderPreset = (typeof REMINDER_PRESETS)[number];
 
 /**
  * Ventana de dias alrededor de "hoy" que forman las pestañas de mes.
@@ -874,5 +894,10 @@ export interface CreateNoteDto {
 export interface UpdateNoteDto {
   title?: string;
   content?: string;
+}
+
+export interface DailyNoteDto {
+  /** Fecha en formato `YYYY-MM-DD`. */
+  date: string;
 }
 

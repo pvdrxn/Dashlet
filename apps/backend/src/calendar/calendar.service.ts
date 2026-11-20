@@ -58,6 +58,33 @@ function assertDuration(value: number): number {
   return value;
 }
 
+function assertReminderMinBefore(value: number | null | undefined): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 1440) {
+    throw new BadRequestException('reminderMinBefore must be an integer between 0 and 1440');
+  }
+  return value;
+}
+
+function normalizeLinkedTodoId(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'string') {
+    throw new BadRequestException('linkedTodoId must be a string or null');
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function assertCompleted(value: boolean | undefined): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') {
+    throw new BadRequestException('completed must be a boolean');
+  }
+  return value;
+}
+
 function toEventDto(event: Record<string, unknown>): CalendarEventDto {
   return {
     id: event.id as string,
@@ -67,6 +94,9 @@ function toEventDto(event: Record<string, unknown>): CalendarEventDto {
     durationMin: event.durationMin as number,
     title: event.title as string,
     tagId: (event.tagId as string | null) ?? null,
+    reminderMinBefore: (event.reminderMinBefore as number | null) ?? null,
+    linkedTodoId: (event.linkedTodoId as string | null) ?? null,
+    completed: Boolean(event.completed),
     deletedAt: event.deletedAt ? new Date(event.deletedAt as string).toISOString() : null,
     createdAt: new Date(event.createdAt as string).toISOString(),
     updatedAt: new Date(event.updatedAt as string).toISOString(),
@@ -146,6 +176,9 @@ export class CalendarService {
       throw new BadRequestException('Title is required');
     }
     const tagId = await this.resolveTagId(userId, dto.tagId);
+    const reminderMinBefore = assertReminderMinBefore(dto.reminderMinBefore);
+    const linkedTodoId = normalizeLinkedTodoId(dto.linkedTodoId);
+    const completed = assertCompleted(dto.completed);
     const event = await this.prisma.calendarEvent.create({
       data: {
         userId,
@@ -156,6 +189,9 @@ export class CalendarService {
         // Solo se escribe si vino algo: si el cliente no manda etiqueta, el
         // bloque nace sin ella sin tener que escribir NULL explicito.
         ...(tagId === undefined ? {} : { tagId }),
+        ...(reminderMinBefore === undefined ? {} : { reminderMinBefore }),
+        ...(linkedTodoId === undefined ? {} : { linkedTodoId }),
+        ...(completed === undefined ? {} : { completed }),
       },
     });
     return toEventDto(event);
@@ -187,6 +223,15 @@ export class CalendarService {
      */
     const tagId = await this.resolveTagId(userId, dto.tagId);
     if (tagId !== undefined) data.tagId = tagId;
+
+    const reminderMinBefore = assertReminderMinBefore(dto.reminderMinBefore);
+    if (reminderMinBefore !== undefined) data.reminderMinBefore = reminderMinBefore;
+
+    const linkedTodoId = normalizeLinkedTodoId(dto.linkedTodoId);
+    if (linkedTodoId !== undefined) data.linkedTodoId = linkedTodoId;
+
+    const completed = assertCompleted(dto.completed);
+    if (completed !== undefined) data.completed = completed;
 
     const event = await this.prisma.calendarEvent.update({ where: { id }, data });
     return toEventDto(event);

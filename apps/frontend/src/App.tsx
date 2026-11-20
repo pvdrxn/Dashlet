@@ -6,6 +6,9 @@ import { FloatingSidebar } from './components/FloatingSidebar';
 import { TrashWindow } from './components/TrashWindow';
 import { TaskPickerModal } from './components/TaskPickerModal';
 import { SettingsModal } from './components/SettingsModal';
+import { CommandPalette } from './components/CommandPalette';
+import { ToastHost } from './components/ToastHost';
+import { useCalendarReminders } from './hooks/useCalendarReminders';
 import {
   VscChromeMinimize,
   VscChromeMaximize,
@@ -43,6 +46,9 @@ interface DashboardProps {
 }
 
 function Dashboard({ initialOpenSettings = false }: DashboardProps) {
+  useCalendarReminders();
+
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [taskPickerOpen, setTaskPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(initialOpenSettings);
@@ -88,6 +94,10 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
   }, []);
 
   const handleEscape = useCallback(() => {
+    if (commandPaletteOpen) {
+      setCommandPaletteOpen(false);
+      return;
+    }
     if (settingsOpen) {
       setSettingsOpen(false);
       return;
@@ -101,11 +111,14 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       return;
     }
     window.electronAPI?.hideWindow?.();
-  }, [settingsOpen, trashOpen, taskPickerOpen]);
+  }, [commandPaletteOpen, settingsOpen, trashOpen, taskPickerOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+      } else if (e.key === 'Escape') {
         e.preventDefault();
         handleEscape();
       } else if (e.key === 'F11') {
@@ -312,6 +325,16 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
       />
+
+      <CommandPalette
+        isOpen={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        onSelectView={handleSelectView}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenTrash={() => setTrashOpen(true)}
+      />
+
+      <ToastHost />
     </div>
   );
 }

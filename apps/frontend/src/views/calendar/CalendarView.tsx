@@ -1,27 +1,67 @@
 import { useTranslation } from 'react-i18next';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FiPlus, FiTrash2, FiChevronLeft, FiChevronRight, FiX, FiCalendar } from 'react-icons/fi';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type ReactNode,
+} from 'react';
+import {
+  FiCheck,
+  FiPlus,
+  FiTrash2,
+  FiChevronLeft,
+  FiChevronRight,
+  FiX,
+  FiCalendar,
+  FiBell,
+  FiClock,
+  FiList,
+  FiCheckSquare,
+} from 'react-icons/fi';
 import { TagPicker } from './TagPicker';
 import { TagFilterChips } from './TagFilterChips';
 import * as api from '../../api/calendar';
 import * as tagsApi from '../../api/tags';
+import * as widgetsApi from '../../api/widgets';
 import { PENDING_CALENDAR_DATE_KEY } from '../../widgets/calendar/open-calendar';
-import type { CalendarEventDto, TagDto, UpdateTagDto } from '@widget-master/shared';
-import { DEFAULT_DURATION_MIN, MONTH_TABS_AFTER, MONTH_TABS_BEFORE, tagColorHex } from '@widget-master/shared';
+import { widgetBus } from '../../widgets/widget-bus';
+import { requestReminderPermissionIfNeeded } from '../../hooks/useCalendarReminders';
+import { useTodayKey } from '../../hooks/useTodayKey';
 import {
+  estimatedMinutesOf,
+  extractPendingTodos,
+  removeTodoFromWidget,
+  type PendingTodoEntry,
+} from '../../widgets/todo-list/todo-utils';
+import type { CalendarEventDto, TagDto, UpdateTagDto } from '@widget-master/shared';
+import {
+  DEFAULT_DURATION_MIN,
+  MONTH_TABS_AFTER,
+  MONTH_TABS_BEFORE,
+  REMINDER_PRESETS,
+  tagColorHex,
+} from '@widget-master/shared';
+import {
+  addDays,
   addMonths,
-  dateKey,
   DATE_KEY_RE,
   dayNumber,
   formatDayLabel,
   formatHour,
   formatMonthLabel,
+  formatWeekdayShort,
+  formatWeekRangeLabel,
   hourBlocks,
   isToday,
   MONTH_KEY_RE,
   monthGrid,
   monthKey,
   monthRange,
+  weekDays,
+  weekRange,
   weekdayInitials,
 } from './date-utils';
 
@@ -88,23 +128,108 @@ function readPendingDate(anchorMonth: string): string | null {
  * un solo objeto, guardar tendria que preguntar por el id y el caso "crear sin
  * id" seria indistinguible de "editar con id".
  */
+const WEEK_HOUR_HEIGHT = 48;
+
+interface PositionedWeekEvent {
+  event: CalendarEventDto;
+  top: number;
+  height: number;
+  colIndex: number;
+  totalCols: number;
+}
+
+function layoutDayEventsForWeek(dayList: CalendarEventDto[]): PositionedWeekEvent[] {
+  const sorted = [...dayList].sort((a, b) => a.startMin - b.startMin);
+  if (sorted.length === 0) return [];
+
+  const clusters: CalendarEventDto[][] = [];
+  let currentCluster: CalendarEventDto[] = [];
+  let clusterEnd = -1;
+
+  for (const ev of sorted) {
+    const dur = ev.durationMin > 0 ? ev.durationMin : DEFAULT_DURATION_MIN;
+    const endMin = ev.startMin + dur;
+    if (currentCluster.length === 0 || ev.startMin < clusterEnd) {
+      currentCluster.push(ev);
+      clusterEnd = Math.max(clusterEnd, endMin);
+    } else {
+      clusters.push(currentCluster);
+      currentCluster = [ev];
+      clusterEnd = endMin;
+    }
+  }
+  if (currentCluster.length > 0) clusters.push(currentCluster);
+
+  const positioned: PositionedWeekEvent[] = [];
+  for (const cluster of clusters) {
+    const colEnds: number[] = [];
+    const assigned: { event: CalendarEventDto; colIndex: number }[] = [];
+    for (const ev of cluster) {
+      const dur = ev.durationMin > 0 ? ev.durationMin : DEFAULT_DURATION_MIN;
+      const endMin = ev.startMin + dur;
+      let col = colEnds.findIndex((end) => end <= ev.startMin);
+      if (col === -1) {
+        col = colEnds.length;
+        colEnds.push(endMin);
+      } else {
+        colEnds[col] = endMin;
+      }
+      assigned.push({ event: ev, colIndex: col });
+    }
+    const totalCols = Math.max(1, colEnds.length);
+    for (const item of assigned) {
+      const dur = item.event.durationMin > 0 ? item.event.durationMin : DEFAULT_DURATION_MIN;
+      positioned.push({
+        event: item.event,
+        top: (item.event.startMin / 60) * WEEK_HOUR_HEIGHT,
+        height: Math.max(22, (dur / 60) * WEEK_HOUR_HEIGHT - 2),
+        colIndex: item.colIndex,
+        totalCols,
+      });
+    }
+  }
+  return positioned;
+}
+
+function parseDraggedTodo(
+  e: ReactDragEvent,
+  fallbackRef: { current: PendingTodoEntry | null },
+): PendingTodoEntry | null {
+  try {
+    const raw = e.dataTransfer.getData('application/x-dashlet-todo');
+    if (raw) {
+      const parsed = JSON.parse(raw) as PendingTodoEntry;
+      if (parsed && typeof parsed.id === 'string' && typeof parsed.text === 'string') {
+        return parsed;
+      }
+    }
+  } catch {
+    // Fallback al ref en memoria
+  }
+  return fallbackRef.current;
+}
+
 type Editor =
   | {
       mode: 'create';
       date: string;
       startMin: number;
+      durationMin: number;
       title: string;
       tagId: string | null;
       pendingTagName: string;
+      reminderMinBefore: number | null;
     }
   | {
       mode: 'edit';
       id: string;
       date: string;
       startMin: number;
+      durationMin: number;
       title: string;
       tagId: string | null;
       pendingTagName: string;
+      reminderMinBefore: number | null;
     }
   | null;
 
@@ -115,7 +240,7 @@ export interface CalendarViewProps {
 
 export function CalendarView(_props: CalendarViewProps = {}) {
   const { t } = useTranslation();
-  const today = dateKey(new Date());
+  const today = useTodayKey();
   const anchorMonth = monthKey(new Date());
 
   /*
@@ -127,31 +252,42 @@ export function CalendarView(_props: CalendarViewProps = {}) {
   useEffect(() => {
     localStorage.removeItem(PENDING_CALENDAR_DATE_KEY);
   }, []);
+  const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   const [activeMonth, setActiveMonth] = useState(pendingDate ? pendingDate.slice(0, 7) : anchorMonth);
   const [selectedDate, setSelectedDate] = useState(pendingDate ?? today);
   const [events, setEvents] = useState<CalendarEventDto[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
   const [editor, setEditor] = useState<Editor>(null);
   const draftTitleRef = useRef<HTMLInputElement>(null);
+  const weekScrollRef = useRef<HTMLDivElement>(null);
 
   /* Etiquetas: el vocabulario completo y el filtro activo. */
   const [tags, setTags] = useState<TagDto[]>([]);
   const [activeTagIds, setActiveTagIds] = useState<string[]>([]);
 
+  /* Panel lateral colapsable "Sin agendar" (puente To-Do -> Calendario) */
+  const [unscheduledOpen, setUnscheduledOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : false,
+  );
+  const [pendingTodos, setPendingTodos] = useState<PendingTodoEntry[]>([]);
+  const [sessionScheduledIds, setSessionScheduledIds] = useState<Set<string>>(() => new Set());
+  const [dropTarget, setDropTarget] = useState<{ date: string; startMin: number } | null>(null);
+  const draggedTodoRef = useRef<PendingTodoEntry | null>(null);
+
   /* ---------------------------------------------------------------------- */
   /* Carga                                                                   */
   /* ---------------------------------------------------------------------- */
 
-  /*
-   * Un unico fetch por mes. La grilla pide el rango del mes activo, no el ano
-   * entero: el endpoint esta indexado por `(userId, date)` justamente para que
-   * esto sea una query y no un filtrado en cliente.
-   */
+  const { from: fetchFrom, to: fetchTo } = useMemo(
+    () => (viewMode === 'week' ? weekRange(selectedDate) : monthRange(activeMonth)),
+    [viewMode, selectedDate, activeMonth],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    const { from, to } = monthRange(activeMonth);
     api
-      .fetchEvents(from, to)
+      .fetchEvents(fetchFrom, fetchTo)
       .then((data) => {
         if (cancelled) return;
         setEvents(data);
@@ -165,7 +301,64 @@ export function CalendarView(_props: CalendarViewProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [activeMonth]);
+  }, [fetchFrom, fetchTo, reloadToken]);
+
+  useEffect(() => {
+    const offCal = widgetBus.on('calendar:changed', ({ source }) => {
+      if (source === 'calendar-view') return;
+      setReloadToken((n) => n + 1);
+    });
+    const offTags = widgetBus.on('tags:changed', ({ source }) => {
+      if (source === 'calendar-view') return;
+      tagsApi
+        .fetchTags()
+        .then(setTags)
+        .catch(() => {});
+    });
+    return () => {
+      offCal();
+      offTags();
+    };
+  }, []);
+
+  // Cargar tareas pendientes de TodoListWidget y mantenerlas sincronizadas vía widgetBus
+  useEffect(() => {
+    let cancelled = false;
+    widgetsApi
+      .fetchWidgets()
+      .then((widgets) => {
+        if (cancelled) return;
+        const aggregated: PendingTodoEntry[] = [];
+        const seen = new Set<string>();
+        for (const w of widgets) {
+          if (w.type !== 'todo-list' || w.deletedAt) continue;
+          for (const item of extractPendingTodos(w.config)) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              aggregated.push(item);
+            }
+          }
+        }
+        setPendingTodos(aggregated);
+      })
+      .catch(() => {});
+
+    const offTodoSync = widgetBus.on('todo:sync', ({ items }) => {
+      setPendingTodos(items.filter((i) => !i.completed && i.text.trim().length > 0));
+    });
+
+    return () => {
+      cancelled = true;
+      offTodoSync();
+    };
+  }, []);
+
+  // Auto-scroll a las 07:00 cuando se activa la vista semanal
+  useEffect(() => {
+    if (viewMode === 'week' && weekScrollRef.current) {
+      weekScrollRef.current.scrollTop = 7 * WEEK_HOUR_HEIGHT;
+    }
+  }, [viewMode]);
 
   /*
    * El vocabulario se baja una vez y no depende del mes.
@@ -336,6 +529,143 @@ export function CalendarView(_props: CalendarViewProps = {}) {
   }, [dayEvents, tagById, t]);
 
   const hours = useMemo(() => hourBlocks(), []);
+  const editorStartOptions = useMemo(() => {
+    const list = hours.map((h) => h.startMin);
+    if (editor && !list.includes(editor.startMin)) {
+      list.push(editor.startMin);
+      list.sort((a, b) => a - b);
+    }
+    return list;
+  }, [hours, editor]);
+  const weekDaysList = useMemo(() => weekDays(selectedDate), [selectedDate]);
+  const weekFrom = weekDaysList[0];
+  const weekTo = weekDaysList[6];
+
+  const positionedByDay = useMemo(() => {
+    const map = new Map<string, PositionedWeekEvent[]>();
+    for (const day of weekDaysList) {
+      const dayList = visibleEvents.filter((e) => e.date === day);
+      map.set(day, layoutDayEventsForWeek(dayList));
+    }
+    return map;
+  }, [visibleEvents, weekDaysList]);
+
+  const weekDayMinutes = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const day of weekDaysList) {
+      let mins = 0;
+      for (const e of visibleEvents) {
+        if (e.date === day) {
+          mins += e.durationMin > 0 ? e.durationMin : DEFAULT_DURATION_MIN;
+        }
+      }
+      map.set(day, mins);
+    }
+    return map;
+  }, [visibleEvents, weekDaysList]);
+
+  const scheduledTodoIds = useMemo(() => {
+    const set = new Set<string>(sessionScheduledIds);
+    for (const e of events) {
+      if (e.linkedTodoId && !e.deletedAt) set.add(e.linkedTodoId);
+    }
+    return set;
+  }, [events, sessionScheduledIds]);
+
+  const unscheduledTodos = useMemo(
+    () => pendingTodos.filter((todo) => !scheduledTodoIds.has(todo.id)),
+    [pendingTodos, scheduledTodoIds],
+  );
+
+  const dayLoadPct = Math.min(100, Math.round((totalAgendaMinutes / 480) * 100));
+
+  const stepWeek = useCallback(
+    (delta: number) => {
+      const next = addDays(selectedDate, delta * 7);
+      setSelectedDate(next);
+      if (next.slice(0, 7) !== activeMonth) setActiveMonth(next.slice(0, 7));
+    },
+    [selectedDate, activeMonth],
+  );
+
+  const goToday = useCallback(() => {
+    setSelectedDate(today);
+    setActiveMonth(anchorMonth);
+  }, [today, anchorMonth]);
+
+  const findNextFreeStartMin = useCallback(
+    (date: string): number => {
+      const busyHours = new Set(
+        events
+          .filter((e) => e.date === date && !e.deletedAt)
+          .map((e) => Math.floor(e.startMin / 60)),
+      );
+      const baseHour =
+        date === today ? Math.max(9, Math.min(22, new Date().getHours() + 1)) : 9;
+      for (let h = baseHour; h < 24; h++) {
+        if (!busyHours.has(h)) return h * 60;
+      }
+      for (let h = 0; h < baseHour; h++) {
+        if (!busyHours.has(h)) return h * 60;
+      }
+      return 9 * 60;
+    },
+    [events, today],
+  );
+
+  const scheduleTodoTask = useCallback(
+    (task: PendingTodoEntry, date: string, startMin: number) => {
+      const durationMin = estimatedMinutesOf(task, 30);
+      const next: CalendarEventDto = {
+        id: `tmp-${Date.now()}`,
+        userId: 'hardcoded-user-id',
+        date,
+        startMin,
+        durationMin,
+        title: task.text,
+        tagId: null,
+        completed: false,
+        reminderMinBefore: null,
+        deletedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      setSessionScheduledIds((prev) => {
+        const copy = new Set(prev);
+        copy.add(task.id);
+        return copy;
+      });
+      setEvents((prev) => [...prev, next]);
+      api
+        .createEvent({
+          date,
+          startMin,
+          durationMin,
+          title: task.text,
+          tagId: null,
+        })
+        .then((saved) => {
+          setEvents((prev) => prev.map((e) => (e.id === next.id ? saved : e)));
+          void removeTodoFromWidget(task.id);
+          setPendingTodos((prev) => prev.filter((p) => p.id !== task.id));
+          widgetBus.emit('calendar:changed', { source: 'calendar-view', date });
+          widgetBus.emit('toast:show', {
+            title: 'Tarea movida al calendario',
+            body: `${task.text} · ${formatHour(startMin)}`,
+            variant: 'success',
+          });
+        })
+        .catch(() => {
+          setEvents((prev) => prev.filter((e) => e.id !== next.id));
+          setSessionScheduledIds((prev) => {
+            const copy = new Set(prev);
+            copy.delete(task.id);
+            return copy;
+          });
+        });
+    },
+    [],
+  );
 
   /* ---------------------------------------------------------------------- */
   /* Mutaciones de bloques                                                   */
@@ -346,9 +676,11 @@ export function CalendarView(_props: CalendarViewProps = {}) {
       mode: 'create',
       date,
       startMin,
+      durationMin: DEFAULT_DURATION_MIN,
       title: '',
       tagId: null,
       pendingTagName: '',
+      reminderMinBefore: null,
     });
   }, []);
 
@@ -358,9 +690,11 @@ export function CalendarView(_props: CalendarViewProps = {}) {
       id: event.id,
       date: event.date,
       startMin: event.startMin,
+      durationMin: event.durationMin > 0 ? event.durationMin : DEFAULT_DURATION_MIN,
       title: event.title,
       tagId: event.tagId,
       pendingTagName: '',
+      reminderMinBefore: event.reminderMinBefore ?? null,
     });
   }, []);
 
@@ -376,6 +710,19 @@ export function CalendarView(_props: CalendarViewProps = {}) {
   const editorOpen = editor !== null;
   useEffect(() => {
     if (editorOpen) draftTitleRef.current?.focus();
+  }, [editorOpen]);
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setEditor(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [editorOpen]);
 
   /**
@@ -400,6 +747,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
       try {
         const created = await tagsApi.createTag({ name: pendingTagName });
         setTags((prev) => (prev.some((t) => t.id === created.id) ? prev : [...prev, created]));
+        widgetBus.emit('tags:changed', { source: 'calendar-view' });
         return created.id;
       } catch {
         return live;
@@ -419,6 +767,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
   const commitEditor = useCallback(async () => {
     if (!editor) return;
     const title = editor.title.trim();
+    const { startMin, reminderMinBefore, durationMin, date } = editor;
     setEditor(null);
     if (!title) return;
 
@@ -427,12 +776,17 @@ export function CalendarView(_props: CalendarViewProps = {}) {
     if (editor.mode === 'edit') {
       const previous = events.find((e) => e.id === editor.id);
       // Optimista: el cambio se ve al instante y la respuesta confirma.
-      setEvents((prev) => prev.map((e) => (e.id === editor.id ? { ...e, title, tagId } : e)));
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === editor.id ? { ...e, title, tagId, startMin, reminderMinBefore } : e,
+        ),
+      );
       api
-        .updateEvent(editor.id, { title, tagId })
+        .updateEvent(editor.id, { title, tagId, startMin, reminderMinBefore })
         .then((saved) => {
           setEvents((prev) => prev.map((e) => (e.id === saved.id ? saved : e)));
           refreshTags();
+          widgetBus.emit('calendar:changed', { source: 'calendar-view', date: saved.date });
         })
         .catch(() => {
           // Se revierte al valor que tenia antes: sin esto, un fallo dejaba la
@@ -447,11 +801,13 @@ export function CalendarView(_props: CalendarViewProps = {}) {
     const next: CalendarEventDto = {
       id: `tmp-${Date.now()}`,
       userId: 'hardcoded-user-id',
-      date: editor.date,
-      startMin: editor.startMin,
-      durationMin: DEFAULT_DURATION_MIN,
+      date,
+      startMin,
+      durationMin,
       title,
       tagId,
+      completed: false,
+      reminderMinBefore,
       deletedAt: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -461,10 +817,18 @@ export function CalendarView(_props: CalendarViewProps = {}) {
     // siente roto.
     setEvents((prev) => [...prev, next]);
     api
-      .createEvent({ date: editor.date, startMin: editor.startMin, title, tagId })
+      .createEvent({
+        date,
+        startMin,
+        durationMin,
+        title,
+        tagId,
+        reminderMinBefore,
+      })
       .then((saved) => {
         setEvents((prev) => prev.map((e) => (e.id === next.id ? saved : e)));
         refreshTags();
+        widgetBus.emit('calendar:changed', { source: 'calendar-view', date });
       })
       .catch(() => {
         setEvents((prev) => prev.filter((e) => e.id !== next.id));
@@ -473,12 +837,39 @@ export function CalendarView(_props: CalendarViewProps = {}) {
 
   const removeEvent = useCallback((id: string) => {
     setEvents((prev) => prev.filter((e) => e.id !== id));
-    api.deleteEvent(id).catch(() => {});
+    api
+      .deleteEvent(id)
+      .then(() => {
+        widgetBus.emit('calendar:changed', { source: 'calendar-view' });
+      })
+      .catch(() => setReloadToken((n) => n + 1));
     // Las cuentas de la fila bajan con el bloque, asi que hay que recontarlas.
     tagsApi
       .fetchTags()
       .then(setTags)
       .catch(() => {});
+  }, []);
+
+  const toggleEventCompleted = useCallback((event: CalendarEventDto) => {
+    if (event.id.startsWith('tmp-')) return;
+    const nextCompleted = !event.completed;
+    setEvents((prev) =>
+      prev.map((e) => (e.id === event.id ? { ...e, completed: nextCompleted } : e)),
+    );
+    api
+      .updateEvent(event.id, { completed: nextCompleted })
+      .then((saved) => {
+        setEvents((prev) => prev.map((e) => (e.id === saved.id ? saved : e)));
+        widgetBus.emit('calendar:changed', {
+          source: 'calendar-view',
+          date: saved.date,
+        });
+      })
+      .catch(() => {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === event.id ? { ...e, completed: event.completed } : e)),
+        );
+      });
   }, []);
 
   /* ---------------------------------------------------------------------- */
@@ -492,6 +883,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
       try {
         const saved = await tagsApi.updateTag(id, dto);
         setTags((prev) => prev.map((t) => (t.id === id ? saved : t)));
+        widgetBus.emit('tags:changed', { source: 'calendar-view' });
       } catch {
         refreshTags();
       }
@@ -512,6 +904,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
         prev.map((e) => (e.tagId === id ? { ...e, tagId: null } : e)),
       );
       refreshTags();
+      widgetBus.emit('tags:changed', { source: 'calendar-view' });
     } catch {
       refreshTags();
     }
@@ -612,10 +1005,11 @@ export function CalendarView(_props: CalendarViewProps = {}) {
         </div>
       </div>
 
-      {/* Doble columna compacta: izquierda mini-mes + tags, derecha agenda diaria */}
+      {/* Doble/triple columna compacta: izquierda mini-mes (en modo Mes), centro agenda (Día/Semana), derecha panel colapsable Sin agendar */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 lg:flex-row">
-        {/* Panel izquierdo: Mini-mes + Tag chips */}
-        <section className="flex min-h-0 w-full flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] lg:w-[350px] lg:flex-none">
+        {/* Panel izquierdo: Mini-mes + Tag chips (oculto en vista Semana para aprovechar ancho completo) */}
+        {viewMode === 'month' && (
+          <section className="flex min-h-0 w-full flex-col overflow-y-auto lg:overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] lg:w-[360px] lg:flex-none">
           <header className="flex items-center justify-center border-b border-[#232B3B] px-3.5 py-2 shrink-0 bg-[#0D111A]/80">
             <div className="flex items-center gap-2">
               <button
@@ -658,7 +1052,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
            * la misma altura sin que la pagina scrollee. `min-h-0` es lo que le
            * permite BAJAR de la altura natural de las 42 celdas.
            */}
-          <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">
+          <div className="grid min-h-[340px] flex-1 grid-cols-7 grid-rows-6">
             {grid.map((row, ri) =>
               row.map((cell) => {
                 const isSelected = cell.key === selectedDate;
@@ -699,7 +1093,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                     aria-label={cellTitle}
                     title={cellTitle}
                     aria-current={isToday(cell.key) ? 'date' : undefined}
-                    className={`relative flex flex-col items-center justify-center gap-1 border-r border-b border-gray-700/30 p-1 text-sm transition-colors [&:nth-child(7n)]:border-r-0 [&:nth-child(n+36)]:border-b-0 ${
+                    className={`relative flex min-h-[52px] flex-col items-center justify-start pt-1.5 pb-2 gap-1 border-r border-b border-gray-700/30 px-1 text-sm transition-colors [&:nth-child(7n)]:border-r-0 [&:nth-child(n+36)]:border-b-0 ${
                       isSelected
                         ? 'bg-p2/25 ring-1 ring-inset ring-p2/50'
                         : count > 0
@@ -712,9 +1106,9 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                     }`}
                   >
                     <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs ${
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs ${
                         isToday(cell.key)
-                          ? 'bg-p2 font-medium text-gray-900'
+                          ? 'bg-p2 font-medium text-gray-900 shadow-sm'
                           : isSelected
                             ? 'text-white'
                             : ''
@@ -756,12 +1150,12 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                      * que uno busca en un mes, y al lado lo empujaba.
                      */}
                     {dayTags.length > 0 && (
-                      <span className="flex items-center justify-center gap-[3px]">
+                      <span className="flex items-center justify-center gap-[3px] mt-0.5">
                         {dayTags.slice(0, MAX_DAY_TAG_DOTS).map((t) => (
                           <span
                             key={t.id}
                             title={t.name}
-                            className={`h-[5px] w-[5px] rounded-full ${
+                            className={`h-[5px] w-[5px] shrink-0 rounded-full ${
                               isCurrentMonth ? '' : 'opacity-40'
                             }`}
                             style={{ backgroundColor: tagColorHex(t.color) ?? 'var(--color-gray-600)' }}
@@ -799,360 +1193,764 @@ export function CalendarView(_props: CalendarViewProps = {}) {
               onClear={handleClearTags}
             />
           </div>
-        </section>
+          </section>
+        )}
 
         {/* ---------------------------------------------------------------- */}
-        {/* Panel del dia: bloques por hora                                  */}
+        {/* Panel principal: bloques del día o vista semanal                 */}
         {/* ---------------------------------------------------------------- */}
         <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26]">
-          <header className="flex items-center justify-between border-b border-[#232B3B] px-4 py-2 shrink-0 bg-[#0D111A]/80">
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-sm font-semibold text-[#DCE4EC]">{formatDayLabel(selectedDate)}</h2>
-              <span className="text-xs text-[#8B9BB0]">
-                {dayEvents.length} {dayEvents.length === 1 ? t('calendar.block', 'block') : t('calendar.blocks', 'blocks')}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => startCreate(selectedDate, 9 * 60)}
-              className="flex items-center gap-1.5 rounded bg-[#FFC20D]/15 border border-[#FFC20D]/30 px-2.5 py-1 text-xs font-semibold text-[#FFC20D] transition-colors hover:bg-[#FFC20D]/25 cursor-pointer"
-              title={t('calendar.addEvent', 'Add event')}
-              aria-label={t('calendar.addEvent', 'Add event')}
-            >
-              <FiPlus size={13} />
-              <span>{t('calendar.addEvent', 'Add event')}</span>
-            </button>
-          </header>
-
-          {/*
-           * Rejilla de horas.
-           *
-           * El contenedor es `flex flex-col` y CADA fila lleva `flex-1`: las 24
-           * se reparten el alto que sobra en partes iguales, asi que el panel
-           * entra entero sin scroll. Antes cada fila tomaba la altura de su
-           * contenido y las 24 juntas empujaban el documento.
-           *
-           * El `min-h-[22px]` es el piso de legibilidad de la etiqueta de hora
-           * mas el borde. Si la ventana es TAN baja que las 24 no pueden
-           * respectfulo ese piso, el `overflow-y-auto` scrollea aca adentro -- y
-           * solo aca. Prefiero un scroll interno a uno de pagina: la barra de
-           * meses y el dia seleccionado no se van.
-           */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            {hours.map((block) => {
-              const inDay = dayEvents.filter((e) => Math.floor(e.startMin / 60) === block.hour);
-              const addProps = {
-                type: 'button' as const,
-                onClick: () => startCreate(selectedDate, block.startMin),
-                'aria-label': t('calendar.addBlockAt', { time: block.label, defaultValue: `Add block at ${block.label}` }),
-              };
-              /*
-               * El `+` aparece con el hover de la fila. Es el gesto de la rata:
-               * el teclado no pasa por ahi, asi que el anillo de foco lo tiene que
-               * volver visible o el boton queda enfocable y sin verse.
-               *
-               * Comparte el tratamiento entre las dos ramas de abajo y solo
-               * cambia el ancho, asi que la clase base vive una sola vez.
-               */
-              const addClass =
-                'flex min-h-5 items-center gap-1 rounded text-xs text-gray-600 opacity-0 transition-opacity hover:bg-white/[0.04] hover:text-gray-300 focus-visible:opacity-100 group-hover:opacity-100';
-              return (
-                <div
-                  key={block.hour}
-                  /*
-                   * `flex-[1_0_auto]`, no `flex-1`.
-                   *
-                   * `flex-1` es `1 1 0%`: base cero, o sea que las 24 filas se
-                   * reparten el alto IGUAL y ninguna puede crecer mas alla de su
-                   * parte -- justo lo contrario de lo que hace falta cuando una
-                   * hora tiene tareas que envuelven a varias lineas.
-                   *
-                   * Los tres numeros tienen una funcion:
-                   *
-                   *   basis auto   la fila mide lo que mide su contenido, asi
-                   *                 que una hora con dos lineas de tareas mide
-                   *                 lo que ocupa y no se recorta.
-                   *   grow 1       lo que sobra se reparte entre las 24, que es
-                   *                 lo que evita el hueco al final del panel.
-                   *   shrink 0     Y ACA ESTA EL PUNTO: con `shrink: 1` una fila
-                   *                 con dos lineas se aplastaba al piso de 22px
-                   *                 en ventana baja y la segunda linea se
-                   *                 cortaba sin avisar. Sin shrink, la fila con
-                   *                 contenido gana siempre, y si las 24 juntas no
-                   *                 entran lo que scrollea es el `overflow-y-auto`
-                   *                 del panel, no el recorte silencioso.
-                   */
-                  className="group flex min-h-[22px] flex-[1_0_auto] items-stretch border-b border-gray-700/20 last:border-b-0"
-                >
-                  {/*
-                   * La etiqueta de la hora se enciende en p2 cuando esa hora
-                   * tiene bloques.
-                   *
-                   * Antes cada bloque llevaba su hora propia adentro, y con dos
-                   * o tres en la misma hora se leia "09:15 09:45 09:50" tres
-                   * veces seguidas al lado de una columna que ya decia 09:00: la
-                   * misma informacion dos veces, en el lugar mas caro de la
-                   * pantalla. Ahora la columna es la que dice la hora, una vez,
-                   * y el bloque solo dice que hay que hacer.
-                   *
-                   * El `font-medium` va con el color a proposito: p2 y nada mas
-                   * seria decir la misma informacion solo con color, que es
-                   * justo lo que no se ve sin distinguish la fuente del gris.
-                   */}
-                  <div
-                    className={`flex w-14 shrink-0 items-center justify-end px-2 text-right text-xs tabular-nums ${
-                      inDay.length ? 'font-medium text-p2' : 'text-gray-500'
-                    }`}
-                  >
-                    {block.label}
-                  </div>
-                  <div className="flex min-w-0 flex-1 items-stretch">
-                    {inDay.length === 0 ? (
-                      !loaded ? null : (
-                        <button {...addProps} className={`${addClass} flex-1 px-1`}>
-                          <FiPlus size={12} />
-                        </button>
-                      )
-                    ) : (
-                      <>
-                        {/*
-                         * `flex-wrap` en flujo, no absoluto.
-                         *
-                         * Cuando las tareas de la hora no entran en una linea,
-                         * la caja envuelve a la de abajo y -- como ya no esta
-                         * fijada con `absolute inset-0`, sino que manda en el
-                         * flujo -- la fila crece y el bloque las contiene. Antes
-                         * el contenedor era absoluto con `overflow-hidden`: el
-                         * alto lo fijaba la fila y lo que no entraba se cortaba.
-                         *
-                         * `overflow-hidden` queda igual, pero ahora solo recorta
-                         * cuando la fila se achico por ventana baja, que es el
-                         * respaldo, no el caso normal.
-                         */}
-                        <div className="flex min-w-0 flex-1 flex-wrap gap-0.5 overflow-hidden p-0.5">
-                          {inDay.map((e) => {
-                            /*
-                             * Resuelto una vez por bloque y no en el JSX: el
-                             * nombre y el color salen de la lista que ya esta en
-                             * memoria, asi que es una busqueda en un Map. Un id
-                             * que no resuelva -- una etiqueta borrada en otra
-                             * pestana antes del fetch -- dibuja el chip sin
-                             * etiqueta, no uno con un nombre vacio.
-                             */
-                            const chipTag = e.tagId ? tagById.get(e.tagId) : undefined;
-                            return (
-                            <div
-                              key={e.id}
-                              /*
-                               * Click = editar. No hay otro uso que darle al click
-                               * sobre un bloque, asi que no se pierde ningun gesto;
-                               * el borrado tiene boton propio y las etiquetas se
-                               * editan desde la barra.
-                               */
-                              onClick={() => startEdit(e)}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(ev) => {
-                                if (ev.key === 'Enter' || ev.key === ' ') {
-                                  ev.preventDefault();
-                                  startEdit(e);
-                                }
-                              }}
-                              aria-label={`Edit ${e.title}`}
-                              title={`${formatHour(e.startMin)} · ${e.title}`}
-                              /*
-                               * `flex-[1_1_130px]`: base de 130px. ES lo que
-                               * decide cuando envuelve -- con base cero (lo que
-                               * daria `flex-1`) todas las tareas entrarian en
-                               * una sola linea estrechas hasta la nada y nunca
-                               * habria un salto de linea.
-                               *
-                               * La base va en px y no en el ancho del texto a
-                               * proposito: si fuera el contenido, un titulo
-                               * largo haria envolver antes que uno corto y el
-                               * reparto dependeria del texto.
-                               *
-                               * `min-w-0` es lo que le permite BAJAR de ahi
-                               * cuando no entra ni en una linea propia: sin el,
-                               * un item flex no baja de su ancho de contenido y
-                               * la caja se saldria de la fila en vez de dejar que
-                               * el texto envuelva adentro.
-                               */
-                              className="flex min-w-0 flex-[1_1_130px] cursor-pointer items-center gap-1.5 rounded bg-p2/15 px-1.5 text-xs text-gray-200 transition-colors hover:bg-p2/25"
-                            >
-                              {/*
-                               * Las etiquetas van como texto de su color, antes del
-                               * titulo y en `shrink-0`: nunca se truncan y el
-                               * titulo sigue envolviendo.
-                               *
-                               * El color NO esta en el fondo del chip, y es a
-                               * proposito. Si una etiqueta tintara el fondo, ese
-                               * fondo dejaria de ser la superficie que la app usa
-                               * para separar superficies, y la jerarquia de
-                               * elevacion -- que en `index.css` esta medida
-                               * contra estos mismos tonos -- se rompe. El ambar
-                               * del fondo sigue significando lo que significaba:
-                               * hay algo ahi.
-                               */}
-                              {e.tagId &&
-                                chipTag && (
-                                  <span className="flex shrink-0 items-center gap-1">
-                                    <span style={{ color: tagColorHex(chipTag.color) ?? 'var(--color-gray-300)' }}>
-                                      {chipTag.name}
-                                    </span>
-                                    <span className="text-gray-500">·</span>
-                                  </span>
-                                )}
-                              <span className="min-w-0 flex-1 break-words">{e.title}</span>
-                              <button
-                                type="button"
-                                onClick={(ev) => {
-                                  // Sin esto, el click del tacho dispara la edicion
-                                  // del bloque que esta debajo.
-                                  ev.stopPropagation();
-                                  removeEvent(e.id);
-                                }}
-                                aria-label={`Delete ${e.title}`}
-                                className="shrink-0 text-gray-500 transition-colors hover:text-danger"
-                              >
-                                <FiTrash2 size={12} />
-                              </button>
-                            </div>
-                            );
-                          })}
-                        </div>
-                        {loaded && (
-                          /*
-                           * El `+` va FUERA de la caja que envuelve, y por eso
-                           * no se va con una linea propia cuando las tareas
-                           * llenan el ancho. Es una columna propia del bloque:
-                           * con tareas se achica a un botoncito de 24px, y la
-                           * fila vacia de arriba lo usa a lo ancho como blanco
-                           * de click.
-                           */
-                          <button {...addProps} className={`${addClass} w-6 shrink-0 justify-center`}>
-                            <FiPlus size={12} />
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          </section>
-        </div>
-
-        {/* Modal de creacion / edicion de evento */}
-        {editor && (
-          <div
-            className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-            onClick={() => setEditor(null)}
-          >
-            <div
-              className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-gray-700 bg-gray-800 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-gray-700 bg-gray-700 px-4 py-2.5 select-none">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-                  <FiCalendar size={15} className="text-p2" />
-                  <span>
-                    {editor.mode === 'edit'
-                      ? t('calendar.editEventModal', 'Edit event')
-                      : t('calendar.newEventModal', 'New event')}
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232B3B] px-4 py-2 shrink-0 bg-[#0D111A]/80">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {viewMode === 'month' ? (
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-sm font-semibold text-[#DCE4EC]">
+                    {formatDayLabel(selectedDate)}
+                  </h2>
+                  <span className="text-xs text-[#8B9BB0]">
+                    {dayEvents.length}{' '}
+                    {dayEvents.length === 1
+                      ? t('calendar.block', 'block')
+                      : t('calendar.blocks', 'blocks')}
                   </span>
-                </h2>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => stepWeek(-1)}
+                    aria-label="Semana anterior"
+                    className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                  >
+                    <FiChevronLeft size={14} />
+                  </button>
+                  <h2 className="text-xs sm:text-sm font-semibold text-[#DCE4EC] whitespace-nowrap">
+                    {formatWeekRangeLabel(weekFrom, weekTo)}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => stepWeek(1)}
+                    aria-label="Semana siguiente"
+                    className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                  >
+                    <FiChevronRight size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goToday}
+                    className="ml-1 rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-[11px] font-medium text-[#8B9BB0] hover:text-[#DCE4EC] hover:border-[#313D53] transition-colors cursor-pointer"
+                  >
+                    {t('calendar.today', 'Today')}
+                  </button>
+                </div>
+              )}
+
+              {/* Barra de carga diaria para el día seleccionado */}
+              <div
+                className="flex items-center gap-2 rounded-md border border-[#232B3B] bg-[#182030] px-2 py-0.5"
+                title={`Carga del ${formatDayLabel(selectedDate)}: ${formatHoursMinutes(totalAgendaMinutes)} de 8h`}
+              >
+                <FiClock size={11} className="text-[#FFC20D] shrink-0" />
+                <span className="font-mono text-[11px] font-semibold text-[#DCE4EC]">
+                  {formatHoursMinutes(totalAgendaMinutes)}
+                </span>
+                <div className="hidden sm:block h-1.5 w-14 rounded-full bg-[#0D111A] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${dayLoadPct}%`,
+                      backgroundColor: totalAgendaMinutes > 480 ? '#e2703f' : '#FFC20D',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Toggle Mes | Semana */}
+              <div className="flex items-center gap-0.5 rounded-md border border-[#232B3B] bg-[#182030] p-0.5">
                 <button
                   type="button"
-                  onClick={() => setEditor(null)}
-                  className="rounded p-0.5 text-gray-400 transition-colors hover:bg-danger/10 hover:text-danger leading-none"
-                  title={t('calendar.cancel', 'Cancel')}
-                  aria-label={t('calendar.cancel', 'Cancel')}
+                  onClick={() => setViewMode('month')}
+                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                    viewMode === 'month'
+                      ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
+                      : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
+                  }`}
                 >
-                  <FiX size={16} />
+                  Mes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('week')}
+                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                    viewMode === 'week'
+                      ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
+                      : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
+                  }`}
+                >
+                  Semana
                 </button>
               </div>
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void commitEditor();
-                }}
-                className="flex flex-col gap-3 p-4"
+              {/* Botón colapsable Sin agendar */}
+              <button
+                type="button"
+                onClick={() => setUnscheduledOpen((v) => !v)}
+                className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  unscheduledOpen
+                    ? 'border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
+                    : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:text-[#DCE4EC] hover:border-[#313D53]'
+                }`}
+                title="Mostrar tareas pendientes sin agendar"
               >
-                <div className="flex items-center justify-between rounded bg-gray-900/60 px-3 py-2 text-xs">
-                  <span className="text-gray-400">{formatDayLabel(editor.date)}</span>
-                  <div className="flex items-center gap-2">
-                    <label htmlFor="event-start-min" className="text-gray-400">
-                      {t('calendar.widget.startTime', 'Start time')}
+                <FiList size={12} />
+                <span className="hidden sm:inline">Sin agendar</span>
+                <span className="rounded-full bg-[#0D111A] px-1.5 text-[10px] font-mono tabular-nums text-[#DCE4EC]">
+                  {unscheduledTodos.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => startCreate(selectedDate, 9 * 60)}
+                className="flex items-center gap-1.5 rounded bg-[#FFC20D]/15 border border-[#FFC20D]/30 px-2.5 py-1 text-xs font-semibold text-[#FFC20D] transition-colors hover:bg-[#FFC20D]/25 cursor-pointer"
+                title={t('calendar.addEvent', 'Add event')}
+                aria-label={t('calendar.addEvent', 'Add event')}
+              >
+                <FiPlus size={13} />
+                <span>{t('calendar.addEvent', 'Add event')}</span>
+              </button>
+            </div>
+          </header>
+
+          {/* Barra compacta de etiquetas en vista Semana */}
+          {viewMode === 'week' && tags.length > 0 && (
+            <div className="border-b border-[#232B3B] px-3 py-1.5 shrink-0 overflow-x-auto bg-[#0D111A]/40">
+              <TagFilterChips
+                tags={tags}
+                activeIds={activeTagIds}
+                onToggle={handleToggleTag}
+                onClear={handleClearTags}
+              />
+            </div>
+          )}
+
+          {viewMode === 'month' ? (
+            /* Rejilla de 24 horas del día seleccionado */
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              {hours.map((block) => {
+                const inDay = dayEvents.filter((e) => Math.floor(e.startMin / 60) === block.hour);
+                const isDropHere =
+                  dropTarget?.date === selectedDate && dropTarget?.startMin === block.startMin;
+                const addProps = {
+                  type: 'button' as const,
+                  onClick: () => startCreate(selectedDate, block.startMin),
+                  'aria-label': t('calendar.addBlockAt', {
+                    time: block.label,
+                    defaultValue: `Add block at ${block.label}`,
+                  }),
+                };
+                const addClass =
+                  'flex min-h-5 items-center gap-1 rounded text-xs text-gray-600 opacity-0 transition-opacity hover:bg-white/[0.04] hover:text-gray-300 focus-visible:opacity-100 group-hover:opacity-100';
+                return (
+                  <div
+                    key={block.hour}
+                    onDragOver={(ev) => {
+                      ev.preventDefault();
+                      ev.dataTransfer.dropEffect = 'copy';
+                      if (
+                        dropTarget?.date !== selectedDate ||
+                        dropTarget?.startMin !== block.startMin
+                      ) {
+                        setDropTarget({ date: selectedDate, startMin: block.startMin });
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (
+                        dropTarget?.date === selectedDate &&
+                        dropTarget?.startMin === block.startMin
+                      ) {
+                        setDropTarget(null);
+                      }
+                    }}
+                    onDrop={(ev) => {
+                      ev.preventDefault();
+                      setDropTarget(null);
+                      const task = parseDraggedTodo(ev, draggedTodoRef);
+                      draggedTodoRef.current = null;
+                      if (task) scheduleTodoTask(task, selectedDate, block.startMin);
+                    }}
+                    className={`group flex min-h-[22px] flex-[1_0_auto] items-stretch border-b border-gray-700/20 last:border-b-0 transition-colors ${
+                      isDropHere ? 'bg-[#FFC20D]/15 ring-1 ring-inset ring-[#FFC20D]/50' : ''
+                    }`}
+                  >
+                    <div
+                      className={`flex w-14 shrink-0 items-center justify-end px-2 text-right text-xs tabular-nums ${
+                        inDay.length ? 'font-medium text-p2' : 'text-gray-500'
+                      }`}
+                    >
+                      {block.label}
+                    </div>
+                    <div className="flex min-w-0 flex-1 items-stretch">
+                      {inDay.length === 0 ? (
+                        !loaded ? null : (
+                          <button {...addProps} className={`${addClass} flex-1 px-1`}>
+                            <FiPlus size={12} />
+                          </button>
+                        )
+                      ) : (
+                        <>
+                          <div className="flex min-w-0 flex-1 flex-wrap gap-0.5 overflow-hidden p-0.5">
+                            {inDay.map((e) => {
+                              const chipTag = e.tagId ? tagById.get(e.tagId) : undefined;
+                              return (
+                                <div
+                                  key={e.id}
+                                  onClick={() => startEdit(e)}
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(ev) => {
+                                    if (ev.key === 'Enter' || ev.key === ' ') {
+                                      ev.preventDefault();
+                                      startEdit(e);
+                                    }
+                                  }}
+                                  aria-label={`Edit ${e.title}`}
+                                  title={`${formatHour(e.startMin)} · ${e.title}`}
+                                  className={`flex min-w-0 flex-[1_1_130px] cursor-pointer items-center gap-1.5 rounded px-1.5 text-xs text-gray-200 transition-colors ${
+                                    e.completed
+                                      ? 'bg-p2/10 opacity-65 hover:bg-p2/15'
+                                      : 'bg-p2/15 hover:bg-p2/25'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(ev) => {
+                                      ev.stopPropagation();
+                                      toggleEventCompleted(e);
+                                    }}
+                                    aria-label={
+                                      e.completed
+                                        ? `Marcar ${e.title} como pendiente`
+                                        : `Marcar ${e.title} como completado`
+                                    }
+                                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                                      e.completed
+                                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
+                                        : 'border-[#313D53] hover:border-[#FFC20D]'
+                                    }`}
+                                  >
+                                    {e.completed && <FiCheck size={9} strokeWidth={3} />}
+                                  </button>
+                                  {e.tagId && chipTag && (
+                                    <span className="flex shrink-0 items-center gap-1">
+                                      <span
+                                        style={{
+                                          color:
+                                            tagColorHex(chipTag.color) ?? 'var(--color-gray-300)',
+                                        }}
+                                      >
+                                        {chipTag.name}
+                                      </span>
+                                      <span className="text-gray-500">·</span>
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`min-w-0 flex-1 break-words ${
+                                      e.completed ? 'line-through text-[#8B9BB0]' : ''
+                                    }`}
+                                  >
+                                    {e.title}
+                                  </span>
+                                  {e.reminderMinBefore != null && (
+                                    <span
+                                      title={
+                                        e.reminderMinBefore === 0
+                                          ? 'Alerta al iniciar'
+                                          : `Alerta ${e.reminderMinBefore}m antes`
+                                      }
+                                      className="shrink-0 text-[#FFC20D]"
+                                    >
+                                      <FiBell size={11} />
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(ev) => {
+                                      ev.stopPropagation();
+                                      removeEvent(e.id);
+                                    }}
+                                    aria-label={`Delete ${e.title}`}
+                                    className="shrink-0 text-gray-500 transition-colors hover:text-danger"
+                                  >
+                                    <FiTrash2 size={12} />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {loaded && (
+                            <button
+                              {...addProps}
+                              className={`${addClass} w-6 shrink-0 justify-center`}
+                            >
+                              <FiPlus size={12} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            /* Vista Semanal (7 columnas Lun–Dom) */
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {/* Cabecera fija de los 7 días */}
+              <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-[#232B3B] bg-[#0D111A]/60 shrink-0 pr-1">
+                <div className="py-2 text-center font-mono text-[10px] text-[#8B9BB0]">Hora</div>
+                {weekDaysList.map((day) => {
+                  const daySelected = day === selectedDate;
+                  const dayIsToday = isToday(day);
+                  const totalMin = weekDayMinutes.get(day) ?? 0;
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(day);
+                        if (day.slice(0, 7) !== activeMonth) setActiveMonth(day.slice(0, 7));
+                      }}
+                      className={`flex flex-col items-center justify-center gap-0.5 border-l border-[#232B3B]/60 py-1.5 px-1 transition-colors cursor-pointer ${
+                        daySelected
+                          ? 'bg-[#FFC20D]/10 text-[#DCE4EC]'
+                          : 'hover:bg-[#1C2436]/60 text-[#8B9BB0]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-medium uppercase">
+                          {formatWeekdayShort(day)}
+                        </span>
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${
+                            dayIsToday
+                              ? 'bg-[#FFC20D] text-[#0D111A]'
+                              : daySelected
+                                ? 'ring-1 ring-[#FFC20D]/60 text-[#DCE4EC]'
+                                : 'text-[#DCE4EC]'
+                          }`}
+                        >
+                          {dayNumber(day)}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[9px] text-[#8B9BB0]">
+                        {totalMin > 0 ? formatHoursMinutes(totalMin) : '—'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Cuerpo horario scrolleable 24h x 7 días */}
+              <div ref={weekScrollRef} className="min-h-0 flex-1 overflow-y-auto">
+                <div
+                  className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))]"
+                  style={{ height: 24 * WEEK_HOUR_HEIGHT }}
+                >
+                  {/* Columna de horas */}
+                  <div className="flex flex-col bg-[#0D111A]/30">
+                    {hours.map((h) => (
+                      <div
+                        key={h.hour}
+                        style={{ height: WEEK_HOUR_HEIGHT }}
+                        className="flex items-start justify-end border-b border-[#232B3B]/40 pr-2 pt-1 font-mono text-[10px] text-[#8B9BB0] tabular-nums"
+                      >
+                        {h.label}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 7 columnas de días */}
+                  {weekDaysList.map((day) => {
+                    const dayPositioned = positionedByDay.get(day) ?? [];
+                    const dayIsToday = isToday(day);
+                    const nowDate = new Date();
+                    const nowTop =
+                      ((nowDate.getHours() * 60 + nowDate.getMinutes()) / 60) * WEEK_HOUR_HEIGHT;
+
+                    return (
+                      <div
+                        key={day}
+                        className={`relative border-l border-[#232B3B]/60 ${
+                          day === selectedDate ? 'bg-[#FFC20D]/[0.02]' : ''
+                        }`}
+                        style={{ height: 24 * WEEK_HOUR_HEIGHT }}
+                      >
+                        {/* Ranuras por hora (clic crea evento, drop agenda tarea) */}
+                        {hours.map((h) => {
+                          const isDropHere =
+                            dropTarget?.date === day && dropTarget?.startMin === h.startMin;
+                          return (
+                            <div
+                              key={h.hour}
+                              style={{ height: WEEK_HOUR_HEIGHT }}
+                              onClick={() => startCreate(day, h.startMin)}
+                              onDragOver={(ev) => {
+                                ev.preventDefault();
+                                ev.dataTransfer.dropEffect = 'copy';
+                                if (dropTarget?.date !== day || dropTarget?.startMin !== h.startMin) {
+                                  setDropTarget({ date: day, startMin: h.startMin });
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (dropTarget?.date === day && dropTarget?.startMin === h.startMin) {
+                                  setDropTarget(null);
+                                }
+                              }}
+                              onDrop={(ev) => {
+                                ev.preventDefault();
+                                setDropTarget(null);
+                                const task = parseDraggedTodo(ev, draggedTodoRef);
+                                draggedTodoRef.current = null;
+                                if (task) scheduleTodoTask(task, day, h.startMin);
+                              }}
+                              className={`border-b border-[#232B3B]/40 transition-colors cursor-pointer ${
+                                isDropHere
+                                  ? 'bg-[#FFC20D]/20 ring-1 ring-inset ring-[#FFC20D]/60'
+                                  : 'hover:bg-[#1C2436]/40'
+                              }`}
+                              title={`${formatDayLabel(day)} · ${h.label}`}
+                            />
+                          );
+                        })}
+
+                        {/* Línea de hora actual */}
+                        {dayIsToday && (
+                          <div
+                            aria-hidden="true"
+                            style={{ top: nowTop }}
+                            className="pointer-events-none absolute left-0 right-0 z-10 flex items-center"
+                          >
+                            <span className="-ml-1 h-2 w-2 rounded-full bg-[#FFC20D]" />
+                            <span className="h-[1.5px] flex-1 bg-[#FFC20D]/80" />
+                          </div>
+                        )}
+
+                        {/* Bloques de eventos posicionados */}
+                        {dayPositioned.map(({ event: ev, top, height, colIndex, totalCols }) => {
+                          const chipTag = ev.tagId ? tagById.get(ev.tagId) : undefined;
+                          const accentHex = chipTag?.color
+                            ? tagColorHex(chipTag.color) ?? '#FFC20D'
+                            : '#FFC20D';
+                          const leftPct = (colIndex / totalCols) * 100;
+                          const widthPct = 100 / totalCols;
+                          return (
+                            <div
+                              key={ev.id}
+                              onClick={(clickEv) => {
+                                clickEv.stopPropagation();
+                                startEdit(ev);
+                              }}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(keyEv) => {
+                                if (keyEv.key === 'Enter' || keyEv.key === ' ') {
+                                  keyEv.preventDefault();
+                                  startEdit(ev);
+                                }
+                              }}
+                              style={{
+                                top: top + 1,
+                                height,
+                                left: `calc(${leftPct}% + 2px)`,
+                                width: `calc(${widthPct}% - 4px)`,
+                                borderLeftColor: accentHex,
+                              }}
+                              title={`${formatHour(ev.startMin)} · ${ev.title}`}
+                              className={`group/ev absolute z-20 flex flex-col overflow-hidden rounded border border-[#232B3B] border-l-[3px] bg-[#1C2436]/95 px-1.5 py-0.5 text-left shadow-sm transition-colors hover:bg-[#232B3B] cursor-pointer ${
+                                ev.completed ? 'opacity-65' : ''
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="flex items-center gap-1 min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={(checkEv) => {
+                                      checkEv.stopPropagation();
+                                      toggleEventCompleted(ev);
+                                    }}
+                                    aria-label={
+                                      ev.completed
+                                        ? `Marcar ${ev.title} como pendiente`
+                                        : `Marcar ${ev.title} como completado`
+                                    }
+                                    className={`flex h-3 w-3 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                                      ev.completed
+                                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
+                                        : 'border-[#313D53] hover:border-[#FFC20D]'
+                                    }`}
+                                  >
+                                    {ev.completed && <FiCheck size={8} strokeWidth={3} />}
+                                  </button>
+                                  <span className="font-mono text-[9px] text-[#8B9BB0] tabular-nums">
+                                    {formatHour(ev.startMin)}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {ev.reminderMinBefore != null && (
+                                    <FiBell size={9} className="text-[#FFC20D]" />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(delEv) => {
+                                      delEv.stopPropagation();
+                                      removeEvent(ev.id);
+                                    }}
+                                    aria-label={`Delete ${ev.title}`}
+                                    className="opacity-0 group-hover/ev:opacity-100 text-[#8B9BB0] hover:text-danger transition-opacity"
+                                  >
+                                    <FiTrash2 size={9} />
+                                  </button>
+                                </div>
+                              </div>
+                              <p
+                                className={`truncate text-[11px] font-medium leading-tight ${
+                                  ev.completed ? 'line-through text-[#8B9BB0]' : 'text-[#DCE4EC]'
+                                }`}
+                              >
+                                {ev.title}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Panel lateral colapsable "Sin agendar" (To-Do -> Calendario) */}
+        {unscheduledOpen && (
+          <aside className="flex max-h-60 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] lg:max-h-none lg:w-72">
+            <header className="flex items-center justify-between border-b border-[#232B3B] bg-[#0D111A]/80 px-3.5 py-2 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <FiCheckSquare size={13} className="text-[#FFC20D]" />
+                <h2 className="text-xs font-semibold text-[#DCE4EC]">Sin agendar</h2>
+                <span className="rounded bg-[#182030] px-1.5 py-0.5 font-mono text-[10px] text-[#8B9BB0]">
+                  {unscheduledTodos.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnscheduledOpen(false)}
+                aria-label="Ocultar tareas sin agendar"
+                className="rounded p-0.5 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+              >
+                <FiX size={13} />
+              </button>
+            </header>
+
+            <div className="border-b border-[#232B3B]/60 px-3 py-1.5 text-[10px] text-[#8B9BB0]">
+              Arrastra a un bloque horario o agenda en {formatDayLabel(selectedDate)}.
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-2 space-y-1.5">
+              {unscheduledTodos.length === 0 ? (
+                <div className="py-8 text-center text-xs text-[#8B9BB0]">
+                  Todas tus tareas pendientes están agendadas.
+                </div>
+              ) : (
+                unscheduledTodos.map((todo) => {
+                  const estMins = estimatedMinutesOf(todo, 30);
+                  return (
+                    <div
+                      key={todo.id}
+                      draggable
+                      onDragStart={(ev) => {
+                        draggedTodoRef.current = todo;
+                        ev.dataTransfer.effectAllowed = 'copy';
+                        ev.dataTransfer.setData('application/x-dashlet-todo', JSON.stringify(todo));
+                      }}
+                      onDragEnd={() => {
+                        draggedTodoRef.current = null;
+                        setDropTarget(null);
+                      }}
+                      className="group flex items-center gap-2 rounded-lg border border-[#232B3B] bg-[#0D111A]/70 px-2.5 py-2 text-xs transition-colors hover:border-[#313D53] hover:bg-[#1C2436] cursor-grab active:cursor-grabbing"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-[#DCE4EC]">{todo.text}</p>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#8B9BB0]">
+                          <span className="font-mono">{estMins}m</span>
+                          {todo.tabName && (
+                            <>
+                              <span>·</span>
+                              <span className="truncate">{todo.tabName}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          scheduleTodoTask(todo, selectedDate, findNextFreeStartMin(selectedDate))
+                        }
+                        title={`Agendar en ${formatDayLabel(selectedDate)}`}
+                        aria-label={`Agendar ${todo.text}`}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#232B3B] bg-[#182030] text-[#8B9BB0] transition-colors hover:border-[#FFC20D]/40 hover:bg-[#FFC20D]/15 hover:text-[#FFC20D] cursor-pointer"
+                      >
+                        <FiPlus size={12} />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {/* Modal de creacion / edicion de evento */}
+      {editor && (
+        <div
+          className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setEditor(null)}
+        >
+          <div
+            className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] shadow-[0_16px_48px_rgba(0,0,0,0.65)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#232B3B] bg-[#0D111A]/80 px-4 py-2.5 select-none">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-[#DCE4EC]">
+                <FiCalendar size={15} className="text-[#FFC20D]" />
+                <span>
+                  {editor.mode === 'edit'
+                    ? t('calendar.editEventModal', 'Edit event')
+                    : t('calendar.newEventModal', 'New event')}
+                </span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditor(null)}
+                className="rounded p-0.5 text-[#8B9BB0] transition-colors hover:bg-danger/10 hover:text-danger leading-none cursor-pointer"
+                title={t('calendar.cancel', 'Cancel')}
+                aria-label={t('calendar.cancel', 'Cancel')}
+              >
+                <FiX size={16} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void commitEditor();
+              }}
+              className="flex flex-col gap-3 p-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-[#232B3B] bg-[#0D111A]/60 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#8B9BB0]">{formatDayLabel(editor.date)}</span>
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="event-start-min" className="text-[#8B9BB0]">
+                      {t('calendar.widget.startTime', 'Inicio')}
                     </label>
                     <select
                       id="event-start-min"
                       value={editor.startMin}
                       onChange={(e) => setEditor({ ...editor, startMin: Number(e.target.value) })}
-                      className="rounded bg-gray-700 px-2 py-0.5 text-xs tabular-nums text-white focus:outline-none focus:ring-1 focus:ring-p2"
+                      className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs tabular-nums text-[#DCE4EC] focus:outline-none focus:ring-1 focus:ring-[#FFC20D]"
                     >
-                      {hours.map((h) => (
-                        <option key={h.startMin} value={h.startMin}>
-                          {h.label}
+                      {editorStartOptions.map((startMin) => (
+                        <option key={startMin} value={startMin}>
+                          {formatHour(startMin)}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="event-title-input" className="text-xs font-medium text-gray-300">
-                    {t('calendar.blockTitle', 'Block title')}
+                <div className="flex items-center justify-between sm:justify-end gap-1.5">
+                  <label
+                    htmlFor="event-reminder-select"
+                    className="flex items-center gap-1 text-[#8B9BB0]"
+                  >
+                    <FiBell size={11} className="text-[#FFC20D]" />
+                    <span>Alerta</span>
                   </label>
-                  <input
-                    id="event-title-input"
-                    ref={draftTitleRef}
-                    type="text"
-                    value={editor.title}
-                    onChange={(e) => setEditor({ ...editor, title: e.target.value })}
-                    placeholder={t('calendar.blockTitle', 'Block title')}
-                    className="w-full rounded bg-gray-700 px-3 py-1.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-p2"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-gray-300">
-                    {t('calendar.addTag', 'Add a tag')}
-                  </span>
-                  <TagPicker
-                    tags={tags}
-                    tagId={editor.tagId}
-                    pendingName={editor.pendingTagName}
-                    onChange={(next) =>
-                      setEditor({ ...editor, tagId: next.tagId, pendingTagName: next.pendingName })
-                    }
-                    onRename={handleRenameTag}
-                    onDelete={handleDeleteTag}
-                  />
-                </div>
-
-                <div className="mt-2 flex items-center justify-end gap-2 border-t border-gray-700/60 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => setEditor(null)}
-                    className="rounded px-3 py-1.5 text-xs text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200"
+                  <select
+                    id="event-reminder-select"
+                    value={editor.reminderMinBefore ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? null : Number(e.target.value);
+                      if (val !== null) requestReminderPermissionIfNeeded();
+                      setEditor({ ...editor, reminderMinBefore: val });
+                    }}
+                    className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs text-[#DCE4EC] focus:outline-none focus:ring-1 focus:ring-[#FFC20D]"
                   >
-                    {t('calendar.cancel', 'Cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    className="rounded bg-p2 px-4 py-1.5 text-xs font-medium text-gray-900 transition-colors hover:bg-p2/90"
-                  >
-                    {editor.mode === 'edit' ? t('calendar.save', 'Save') : t('calendar.add', 'Add')}
-                  </button>
+                    <option value="">Sin alerta</option>
+                    {REMINDER_PRESETS.map((preset) => (
+                      <option key={preset} value={preset}>
+                        {preset === 0 ? 'Al iniciar' : `${preset}m`}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </form>
-            </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="event-title-input" className="text-xs font-medium text-[#DCE4EC]">
+                  {t('calendar.blockTitle', 'Block title')}
+                </label>
+                <input
+                  id="event-title-input"
+                  ref={draftTitleRef}
+                  type="text"
+                  value={editor.title}
+                  onChange={(e) => setEditor({ ...editor, title: e.target.value })}
+                  placeholder={t('calendar.blockTitle', 'Block title')}
+                  className="w-full rounded border border-[#232B3B] bg-[#1C2436] px-3 py-1.5 text-sm text-[#DCE4EC] placeholder-[#8B9BB0]/50 focus:outline-none focus:ring-1 focus:ring-[#FFC20D]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[#DCE4EC]">
+                  {t('calendar.addTag', 'Add a tag')}
+                </span>
+                <TagPicker
+                  tags={tags}
+                  tagId={editor.tagId}
+                  pendingName={editor.pendingTagName}
+                  onChange={(next) =>
+                    setEditor({ ...editor, tagId: next.tagId, pendingTagName: next.pendingName })
+                  }
+                  onRename={handleRenameTag}
+                  onDelete={handleDeleteTag}
+                />
+              </div>
+
+              <div className="mt-2 flex items-center justify-end gap-2 border-t border-[#232B3B] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setEditor(null)}
+                  className="rounded px-3 py-1.5 text-xs text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                >
+                  {t('calendar.cancel', 'Cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="rounded bg-[#FFC20D] px-4 py-1.5 text-xs font-semibold text-[#0D111A] transition-colors hover:bg-[#E6AD05] cursor-pointer"
+                >
+                  {editor.mode === 'edit' ? t('calendar.save', 'Save') : t('calendar.add', 'Add')}
+                </button>
+              </div>
+            </form>
           </div>
-        )}
+        </div>
+      )}
     </div>
   );
 }

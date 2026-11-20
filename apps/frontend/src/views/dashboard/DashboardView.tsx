@@ -267,7 +267,7 @@ export function DashboardView({ onOpenCalendar }: DashboardViewProps) {
                   <span className="hidden sm:inline">Ver agenda</span>
                 </button>
               </div>
-              <div className="flex-1 min-h-0 overflow-y-auto p-4">
+              <div className="flex-1 min-h-0 overflow-hidden p-3">
                 {calendarWidget && (
                   <CalendarWidget
                     config={calendarWidget.config}

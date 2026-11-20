@@ -1,4 +1,14 @@
-const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, screen, nativeImage } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Tray,
+  globalShortcut,
+  ipcMain,
+  screen,
+  nativeImage,
+  Notification,
+} = require('electron');
 const { fork } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -8,6 +18,7 @@ let backendProcess = null;
 let mainWindow = null;
 let frontendServer = null;
 let tray = null;
+const activeNotifications = new Set();
 
 function setupTray() {
   const iconPath = path.join(__dirname, 'tray-icon.png');
@@ -247,6 +258,33 @@ function setupIpc() {
       isMaximized: win ? win.isMaximized() : false,
     };
   });
+
+  ipcMain.on('desktop-notify', (_event, payload) => {
+    if (!Notification.isSupported()) return;
+    const { title = 'Dashlet', body = '' } = payload || {};
+    const iconPath = path.join(__dirname, 'tray-icon.png');
+    const notification = new Notification({
+      title: String(title),
+      body: String(body),
+      icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    });
+    activeNotifications.add(notification);
+    notification.on('click', () => {
+      if (!mainWindow) return;
+      if (mainWindow.isMinimized()) {
+        mainWindow.restore();
+      }
+      mainWindow.show();
+      mainWindow.focus();
+    });
+    notification.on('close', () => {
+      activeNotifications.delete(notification);
+    });
+    notification.on('failed', () => {
+      activeNotifications.delete(notification);
+    });
+    notification.show();
+  });
 }
 
 async function createWindow(frontendUrl) {
@@ -300,6 +338,10 @@ async function createWindow(frontendUrl) {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+}
+
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.dashlet.app');
 }
 
 app.on('ready', async () => {

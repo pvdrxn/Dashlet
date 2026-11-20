@@ -115,6 +115,44 @@ export function monthRange(key: string): { from: string; to: string } {
   return { from: firstDayOfMonth(key), to: lastDayOfMonth(key) };
 }
 
+/** Lunes (`YYYY-MM-DD`) de la semana a la que pertenece `key`. */
+export function startOfWeek(key: string): string {
+  const d = parseDateKey(key);
+  const leading = (d.getDay() + 6) % 7;
+  return addDays(key, -leading);
+}
+
+/** Los 7 dias (`[Lun..Dom]`) de la semana a la que pertenece `key`. */
+export function weekDays(key: string): string[] {
+  const start = startOfWeek(key);
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+/** Rango cerrado `[from, to]` de la semana, listo para el endpoint. */
+export function weekRange(key: string): { from: string; to: string } {
+  const days = weekDays(key);
+  return { from: days[0], to: days[6] };
+}
+
+/** Parsea `"HH:MM"` (`00:00..23:59`) a minutos desde medianoche, o `null`. */
+export function parseTimeToMin(hhmm: string): number | null {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(hhmm.trim());
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/** Proximo multiplo de 30 minutos desde la hora local actual (tope 23:30). */
+export function nextHalfHourMin(now = new Date()): number {
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const rounded = Math.ceil((mins + 1) / 30) * 30;
+  return Math.min(23 * 60 + 30, Math.max(0, rounded));
+}
+
+/** Proxima hora en punto local (`00:00..23:00`). */
+export function nextFullHourMin(now = new Date()): number {
+  return Math.min(23, now.getHours() + 1) * 60;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Formato                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -139,6 +177,39 @@ export function formatDayLabel(key: string): string {
   const wd = i18n.t(`calendar.weekdaysLong.${rawWd}`, { defaultValue: rawWd });
   const month = i18n.t(`calendar.monthsShort.${rawMonth}`, { defaultValue: rawMonth });
   return `${wd} ${d.getDate()} ${month}`;
+}
+
+/** "19 Nov" para etiquetas compactas. */
+export function formatShortDate(key: string): string {
+  const d = parseDateKey(key);
+  const rawMonth = MONTH_NAMES_SHORT[d.getMonth()];
+  const month = i18n.t(`calendar.monthsShort.${rawMonth}`, { defaultValue: rawMonth });
+  const cap = month ? month.charAt(0).toUpperCase() + month.slice(1) : month;
+  return `${d.getDate()} ${cap}`;
+}
+
+/** Nombre corto de dia de la semana ("Lun", "Mon"). */
+export function formatWeekdayShort(key: string): string {
+  const d = parseDateKey(key);
+  const rawWd = WEEKDAY_LONG[(d.getDay() + 6) % 7];
+  const wd = i18n.t(`calendar.weekdaysLong.${rawWd}`, { defaultValue: rawWd });
+  const short = wd.slice(0, 3);
+  return short ? short.charAt(0).toUpperCase() + short.slice(1) : short;
+}
+
+/** Rango legible de semana: "16 Nov – 22 Nov 2026". */
+export function formatWeekRangeLabel(from: string, to: string): string {
+  const df = parseDateKey(from);
+  const dt = parseDateKey(to);
+  const mFromKey = MONTH_NAMES_SHORT[df.getMonth()];
+  const mToKey = MONTH_NAMES_SHORT[dt.getMonth()];
+  const mFrom = i18n.t(`calendar.monthsShort.${mFromKey}`, { defaultValue: mFromKey });
+  const mTo = i18n.t(`calendar.monthsShort.${mToKey}`, { defaultValue: mToKey });
+  const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  if (df.getFullYear() === dt.getFullYear()) {
+    return `${df.getDate()} ${cap(mFrom)} – ${dt.getDate()} ${cap(mTo)} ${dt.getFullYear()}`;
+  }
+  return `${df.getDate()} ${cap(mFrom)} ${df.getFullYear()} – ${dt.getDate()} ${cap(mTo)} ${dt.getFullYear()}`;
 }
 
 /** "M T W T F S S", empezando en lunes. */

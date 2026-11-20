@@ -11,6 +11,8 @@ import {
   NoteContentDto,
   CreateNoteDto,
   UpdateNoteDto,
+  DailyNoteDto,
+  isIsoDate,
 } from '@widget-master/shared';
 
 function getNotesDirectory(): string {
@@ -73,7 +75,8 @@ export class NotesService {
     return path.basename(filename, path.extname(filename));
   }
 
-  listNotes(): NoteFileDto[] {
+  listNotes(query?: string): NoteFileDto[] {
+    const normalizedQuery = query?.trim().toLowerCase() ?? '';
     const entries = fs.readdirSync(this.notesDir, { withFileTypes: true });
     const notes: NoteFileDto[] = [];
 
@@ -84,18 +87,39 @@ export class NotesService {
       try {
         const stats = fs.statSync(filePath);
         let sampleContent = '';
-        try {
-          // Leer los primeros 512 bytes para extraer título si existe #
-          const fd = fs.openSync(filePath, 'r');
-          const buffer = Buffer.alloc(512);
-          const bytesRead = fs.readSync(fd, buffer, 0, 512, 0);
-          fs.closeSync(fd);
-          sampleContent = buffer.toString('utf8', 0, bytesRead);
-        } catch {
-          // Fallback a nombre de archivo
+        let fullContent: string | null = null;
+
+        if (normalizedQuery) {
+          fullContent = fs.readFileSync(filePath, 'utf8');
+          sampleContent = fullContent;
+        } else {
+          let fd: number | undefined;
+          try {
+            // Leer los primeros 512 bytes para extraer título si existe #
+            fd = fs.openSync(filePath, 'r');
+            const buffer = Buffer.alloc(512);
+            const bytesRead = fs.readSync(fd, buffer, 0, 512, 0);
+            sampleContent = buffer.toString('utf8', 0, bytesRead);
+          } catch {
+            // Fallback a nombre de archivo
+          } finally {
+            if (fd !== undefined) {
+              try {
+                fs.closeSync(fd);
+              } catch {
+                // ignore
+              }
+            }
+          }
         }
 
         const title = this.extractTitle(entry.name, sampleContent);
+        if (normalizedQuery) {
+          const matchesTitle = title.toLowerCase().includes(normalizedQuery);
+          const matchesBody = (fullContent ?? '').toLowerCase().includes(normalizedQuery);
+          if (!matchesTitle && !matchesBody) continue;
+        }
+
         notes.push({
           id: entry.name,
           filename: entry.name,
@@ -125,6 +149,48 @@ export class NotesService {
     return {
       id: path.basename(filePath),
       filename: path.basename(filePath),
+      content,
+      updatedAt: stats.mtime.toISOString(),
+    };
+  }
+
+  getOrCreateDailyNote(dto: DailyNoteDto): NoteContentDto {
+    const date = typeof dto?.date === 'string' ? dto.date.trim() : '';
+    if (!isIsoDate(date)) {
+      throw new BadRequestException('Invalid date, expected YYYY-MM-DD');
+    }
+
+    const filename = `${date}.md`;
+    const filePath = this.resolveSafePath(filename);
+
+    if (!fs.existsSync(filePath)) {
+      const template = [
+        `# ${date}`,
+        '',
+        '## Foco del día',
+        '- [ ] ',
+        '',
+        '## Notas',
+        '',
+        '## Cierre',
+        '',
+      ].join('\n');
+
+      try {
+        fs.writeFileSync(filePath, template, { encoding: 'utf8', flag: 'wx' });
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST') {
+          throw err;
+        }
+      }
+    }
+
+    const content = fs.readFileSync(filePath, 'utf8');
+    const stats = fs.statSync(filePath);
+
+    return {
+      id: filename,
+      filename,
       content,
       updatedAt: stats.mtime.toISOString(),
     };

@@ -6,6 +6,7 @@ import {
   Delete,
   Param,
   Body,
+  Query,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import {
   NoteContentDto,
   CreateNoteDto,
   UpdateNoteDto,
+  DailyNoteDto,
 } from '@widget-master/shared';
 
 @Controller('notes')
@@ -22,13 +24,18 @@ export class NotesController {
   constructor(private readonly notesService: NotesService) {}
 
   @Get()
-  listNotes(): NoteFileDto[] {
-    return this.notesService.listNotes();
+  listNotes(@Query('q') q?: string): NoteFileDto[] {
+    return this.notesService.listNotes(q);
   }
 
   @Get(':filename')
   getNote(@Param('filename') filename: string): NoteContentDto {
     return this.notesService.getNote(filename);
+  }
+
+  @Post('daily')
+  getOrCreateDailyNote(@Body() dto: DailyNoteDto): NoteContentDto {
+    return this.notesService.getOrCreateDailyNote(dto);
   }
 
   @Post()

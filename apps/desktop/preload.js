@@ -38,6 +38,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // Métodos de visibilidad y compatibilidad
+  notify: ({ title, body } = {}) => {
+    ipcRenderer.send('desktop-notify', { title, body });
+  },
   hideWindow: () => {
     ipcRenderer.send('hide-window');
   },

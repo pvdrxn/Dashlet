@@ -10,10 +10,38 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { FiChevronDown, FiChevronRight, FiCornerDownRight, FiPlus, FiTrash2, FiClock } from 'react-icons/fi';
+import { createPortal } from 'react-dom';
+import {
+  FiCalendar,
+  FiChevronDown,
+  FiChevronRight,
+  FiCornerDownRight,
+  FiPlus,
+  FiTag,
+  FiTrash2,
+  FiClock,
+  FiX,
+} from 'react-icons/fi';
+import { tagColorHex, type TagDto } from '@widget-master/shared';
 import { widgetBus } from '../widget-bus';
 import { WidgetInternalTabs } from '../../components/WidgetInternalTabs';
 import { linkedTaskIds } from '../pomodoro/timer';
+import * as calendarApi from '../../api/calendar';
+import * as tagsApi from '../../api/tags';
+import {
+  dateKey,
+  formatHour,
+  nextHalfHourMin,
+  parseTimeToMin,
+} from '../../views/calendar/date-utils';
+import {
+  estimatedMinutesOf,
+  extractPendingTodos,
+  genTodoId,
+  removeTodoFromConfig,
+  type TodoItem,
+  type TodoTab,
+} from './todo-utils';
 import {
   DndContext,
   closestCenter,
@@ -31,17 +59,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
-interface TodoItem {
-  id: string;
-  text: string;
-  completed: boolean;
-  completedAt?: number;
-  parentId?: string | null;
-  collapsed?: boolean;
-  urgency?: 1 | 2 | 3;
-  estimatedTime?: number;
-  estimatedTimeUnit?: 'min' | 'hr';
-}
+export type { TodoTab };
 
 interface TaskRowProps {
   item: TodoItem;
@@ -55,14 +73,9 @@ interface TaskRowProps {
   onEditUrgency: (id: string) => void;
   onEditEstimatedTime: (id: string, time: number | undefined, unit: 'min' | 'hr' | undefined) => void;
   onLinkTask: (id: string, text: string, estimatedTime?: number, estimatedTimeUnit?: 'min' | 'hr') => void;
+  onScheduleTask: (item: TodoItem, anchorRect: DOMRect) => void;
   toggleIndent: (id: string) => void;
   toggleCollapse: (id: string) => void;
-}
-
-export interface TodoTab {
-  id: string;
-  name: string;
-  items: TodoItem[];
 }
 
 interface TodoListConfig {
@@ -78,13 +91,6 @@ interface TodoListWidgetProps {
   onConfigChange: (config: Record<string, unknown>) => void;
 }
 
-function genId(prefix = 'todo'): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-}
-
 function ensureUniqueIds(items: TodoItem[]): TodoItem[] {
   const seen = new Set<string>();
   let hasDuplicates = false;
@@ -93,7 +99,7 @@ function ensureUniqueIds(items: TodoItem[]): TodoItem[] {
     if (!item || !item.id || seen.has(item.id)) {
       hasDuplicates = true;
       return {
-        id: genId('todo'),
+        id: genTodoId('todo'),
         text: item?.text ?? '',
         completed: Boolean(item?.completed),
         completedAt: item?.completedAt ?? undefined,
@@ -248,6 +254,7 @@ const TaskRowContent = memo(function TaskRowContent({
   onEditUrgency,
   onEditEstimatedTime,
   onLinkTask,
+  onScheduleTask,
   toggleIndent,
   toggleCollapse,
 }: {
@@ -264,6 +271,7 @@ const TaskRowContent = memo(function TaskRowContent({
   onEditUrgency: (id: string) => void;
   onEditEstimatedTime: (id: string, time: number | undefined, unit: 'min' | 'hr' | undefined) => void;
   onLinkTask: (id: string, text: string, estimatedTime?: number, estimatedTimeUnit?: 'min' | 'hr') => void;
+  onScheduleTask: (item: TodoItem, anchorRect: DOMRect) => void;
   toggleIndent: (id: string) => void;
   toggleCollapse: (id: string) => void;
 }) {
@@ -405,6 +413,21 @@ const TaskRowContent = memo(function TaskRowContent({
             {completedChildCount}/{childCount}
           </span>
         )}
+        {!item.completed && (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onScheduleTask(item, e.currentTarget.getBoundingClientRect());
+            }}
+            className="invisible text-base text-[#8B9BB0] group-hover/item:visible hover:text-[#FFC20D] shrink-0 cursor-pointer"
+            title="Agendar en calendario"
+            aria-label={`Agendar "${item.text}" en calendario`}
+          >
+            <FiCalendar size={13} />
+          </button>
+        )}
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
@@ -445,6 +468,7 @@ const SortableItem = memo(function SortableItem({
   onEditUrgency,
   onEditEstimatedTime,
   onLinkTask,
+  onScheduleTask,
   toggleIndent,
   toggleCollapse,
   activeId,
@@ -512,6 +536,7 @@ const SortableItem = memo(function SortableItem({
         onEditUrgency={onEditUrgency}
         onEditEstimatedTime={onEditEstimatedTime}
         onLinkTask={onLinkTask}
+        onScheduleTask={onScheduleTask}
         toggleIndent={toggleIndent}
         toggleCollapse={toggleCollapse}
       />
@@ -531,6 +556,7 @@ const StaticItemRow = memo(function StaticItemRow({
   onEditUrgency,
   onEditEstimatedTime,
   onLinkTask,
+  onScheduleTask,
   toggleIndent,
   toggleCollapse,
 }: TaskRowProps) {
@@ -557,6 +583,7 @@ const StaticItemRow = memo(function StaticItemRow({
         onEditUrgency={onEditUrgency}
         onEditEstimatedTime={onEditEstimatedTime}
         onLinkTask={onLinkTask}
+        onScheduleTask={onScheduleTask}
         toggleIndent={toggleIndent}
         toggleCollapse={toggleCollapse}
       />
@@ -595,6 +622,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
   const [activeId, setActiveId] = useState<string | null>(null);
   const [completedExpanded, setCompletedExpanded] = useState(true);
   const [confirmClear, setConfirmClear] = useState(false);
+
   /*
    * Tarea a la que se pidio confirmacion antes de borrar, con su texto para el
    * dialogo. `null` cuando no hay nada pendiente.
@@ -611,9 +639,137 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
   const transformMapRef = useRef(new Map<string, { x: number; y: number; scaleX: number; scaleY: number } | null>());
   const configRef = useRef(config);
   const onConfigChangeRef = useRef(onConfigChange);
+  const rawTabsRef = useRef(rawTabs);
+  const activeTabIdRef = useRef(activeTabId);
+  const itemsRef = useRef(items);
 
   configRef.current = config;
   onConfigChangeRef.current = onConfigChange;
+  rawTabsRef.current = rawTabs;
+  activeTabIdRef.current = activeTabId;
+  itemsRef.current = items;
+
+  const [scheduleTarget, setScheduleTarget] = useState<{
+    item: TodoItem;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [tags, setTags] = useState<TagDto[]>([]);
+  const loadTags = useCallback(() => {
+    tagsApi
+      .fetchTags()
+      .then(setTags)
+      .catch(() => {});
+  }, []);
+  const [scheduleDate, setScheduleDate] = useState(() => dateKey(new Date()));
+  const [scheduleTime, setScheduleTime] = useState(() => formatHour(nextHalfHourMin()));
+  const [scheduleTagId, setScheduleTagId] = useState<string | null>(null);
+  const [scheduling, setScheduling] = useState(false);
+  const schedulePopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    loadTags();
+  }, [loadTags]);
+
+  useEffect(() => {
+    const offRemove = widgetBus.on('todo:remove', ({ todoId }) => {
+      const { changed, nextConfig } = removeTodoFromConfig(configRef.current, todoId);
+      if (changed) {
+        configRef.current = nextConfig;
+        onConfigChangeRef.current(nextConfig);
+      }
+      setScheduleTarget((cur) => (cur?.item.id === todoId ? null : cur));
+      widgetBus.emit('task:deleted', { taskId: todoId });
+    });
+    const offTags = widgetBus.on('tags:changed', loadTags);
+    return () => {
+      offRemove();
+      offTags();
+    };
+  }, [loadTags]);
+
+  const handleOpenSchedule = useCallback(
+    (item: TodoItem, anchorRect: DOMRect) => {
+      const popW = 304;
+      const tagSectionH = tags.length > 0 ? Math.min(148, (tags.length + 1) * 28 + 12) + 24 : 28;
+      const popH = 204 + tagSectionH;
+      const left = Math.max(12, Math.min(window.innerWidth - popW - 12, anchorRect.right - popW));
+      const spaceBelow = window.innerHeight - anchorRect.bottom;
+      const top =
+        spaceBelow >= popH + 12
+          ? anchorRect.bottom + 6
+          : Math.max(12, anchorRect.top - popH - 6);
+      setScheduleDate(dateKey(new Date()));
+      setScheduleTime(formatHour(nextHalfHourMin()));
+      setScheduleTagId(null);
+      setScheduleTarget({ item, top, left });
+    },
+    [tags.length],
+  );
+
+  useEffect(() => {
+    if (!scheduleTarget) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (schedulePopoverRef.current && !schedulePopoverRef.current.contains(e.target as Node)) {
+        setScheduleTarget(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setScheduleTarget(null);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [scheduleTarget]);
+
+  // Publicar tareas pendientes para CalendarView y escuchar captura rápida (CommandPalette / Zen Mode)
+  useEffect(() => {
+    widgetBus.emit('todo:sync', {
+      items: extractPendingTodos({ tabs: rawTabs, items }),
+    });
+  }, [rawTabs, items]);
+
+  useEffect(() => {
+    const offQuickAdd = widgetBus.on('todo:quick-add', (data) => {
+      const trimmed = data.text.trim();
+      if (!trimmed) return;
+      const newItem: TodoItem = {
+        id: genTodoId('todo'),
+        text: trimmed,
+        completed: false,
+        ...(data.urgency !== undefined ? { urgency: data.urgency } : {}),
+        ...(data.estimatedTime !== undefined
+          ? {
+              estimatedTime: data.estimatedTime,
+              estimatedTimeUnit: data.estimatedTimeUnit ?? 'min',
+            }
+          : {}),
+      };
+      const currentCfg = configRef.current;
+      const tabsNow = rawTabsRef.current;
+      const tabIdNow = activeTabIdRef.current;
+      const nextItems = [...itemsRef.current, newItem];
+      const nextTabs = tabsNow.map((t) =>
+        t.id === tabIdNow ? { ...t, items: nextItems } : t,
+      );
+      onConfigChangeRef.current({
+        ...currentCfg,
+        tabs: nextTabs,
+        activeTabId: tabIdNow,
+        items: nextItems,
+      });
+    });
+    return () => {
+      offQuickAdd();
+    };
+  }, []);
 
   const saveItems = useCallback(
     (nextItems: TodoItem[], extraPatch?: Record<string, unknown>) => {
@@ -645,7 +801,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
   );
 
   const handleAddTab = useCallback(() => {
-    const newId = genId('tab');
+    const newId = genTodoId('tab');
     const newName = `Lista ${rawTabs.length + 1}`;
     const nextTabs = [...rawTabs, { id: newId, name: newName, items: [] }];
     onConfigChange({
@@ -670,15 +826,23 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
   const handleDeleteTab = useCallback(
     (id: string) => {
       if (rawTabs.length <= 1) return;
+      const removedTab = rawTabs.find((t) => t.id === id);
+      const removedTabIds = new Set((removedTab?.items ?? []).map((i) => i.id));
       const nextTabs = rawTabs.filter((t) => t.id !== id);
       const nextActiveId = activeTabId === id ? nextTabs[0].id : activeTabId;
       const nextItems = nextTabs.find((t) => t.id === nextActiveId)?.items ?? [];
+      const clearActiveTask =
+        typeof config.activeTaskId === 'string' && removedTabIds.has(config.activeTaskId);
       onConfigChange({
         ...config,
         tabs: nextTabs,
         activeTabId: nextActiveId,
         items: nextItems,
+        ...(clearActiveTask ? { activeTaskId: undefined } : {}),
       });
+      for (const tid of removedTabIds) {
+        if (linkedTaskIds().has(tid)) widgetBus.emit('task:deleted', { taskId: tid });
+      }
     },
     [rawTabs, activeTabId, config, onConfigChange],
   );
@@ -734,7 +898,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
     if (!trimmed) return;
 
     const newItem: TodoItem = {
-      id: genId('todo'),
+      id: genTodoId('todo'),
       text: trimmed,
       completed: false,
     };
@@ -832,6 +996,40 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
      */
     widgetBus.emit('task:deleted', { taskId: id });
   }, [config.activeTaskId, items, saveItems]);
+
+  const handleConfirmSchedule = useCallback(async () => {
+    if (!scheduleTarget || scheduling) return;
+    const startMin = parseTimeToMin(scheduleTime);
+    if (startMin === null || !/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate)) return;
+    const targetItem = scheduleTarget.item;
+    const durationMin = estimatedMinutesOf(targetItem, 30);
+
+    setScheduling(true);
+    try {
+      await calendarApi.createEvent({
+        date: scheduleDate,
+        startMin,
+        durationMin,
+        title: targetItem.text,
+        tagId: scheduleTagId,
+      });
+      deleteNow(targetItem.id);
+      widgetBus.emit('calendar:changed', { source: 'todo', date: scheduleDate });
+      widgetBus.emit('toast:show', {
+        title: 'Tarea movida al calendario',
+        body: `${targetItem.text} · ${scheduleDate} ${formatHour(startMin)} (${durationMin}m)`,
+        variant: 'success',
+      });
+      setScheduleTarget(null);
+    } catch {
+      widgetBus.emit('toast:show', {
+        title: 'No se pudo agendar la tarea',
+        variant: 'info',
+      });
+    } finally {
+      setScheduling(false);
+    }
+  }, [scheduleTarget, scheduling, scheduleDate, scheduleTime, scheduleTagId, deleteNow]);
 
   const removeItem = useCallback(
     (id: string) => {
@@ -1021,6 +1219,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
             onEditUrgency={onEditUrgency}
             onEditEstimatedTime={onEditEstimatedTime}
             onLinkTask={onLinkTask}
+            onScheduleTask={handleOpenSchedule}
             toggleIndent={toggleIndent}
             toggleCollapse={toggleCollapse}
             {...(isSortable
@@ -1063,7 +1262,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
         : null,
       completedCount,
     };
-  }, [items, childrenMap, toggleItem, removeItem, editItem, onEditUrgency, onEditEstimatedTime, toggleIndent, toggleCollapse, completedExpanded]);
+  }, [items, childrenMap, activeTaskId, toggleItem, removeItem, editItem, onEditUrgency, onEditEstimatedTime, onLinkTask, handleOpenSchedule, toggleIndent, toggleCollapse, completedExpanded]);
 
   return (
     <div className="relative flex h-full flex-col gap-2">
@@ -1086,7 +1285,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
         onDragEnd={handleDragEnd}
       >
         <SortableContext items={view.sortableIds} strategy={verticalListSortingStrategy}>
-          <div className="-mx-3 max-h-[420px] flex-1 space-y-0.5 overflow-auto">
+          <div className="-mx-3 max-h-[420px] min-h-0 flex-1 space-y-0.5 overflow-auto">
             {view.activeTree}
             {view.completedCount > 0 && (
               <div className="mt-2 border-t border-gray-700/70 pt-1">
@@ -1124,7 +1323,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
             <div
               className="pointer-events-none group/item flex flex-col items-stretch gap-0.5 rounded bg-gray-800 py-0.5 shadow-2xl ring-1 ring-gray-600"
             >
-              <div style={{ paddingLeft: 21 }}>
+              <div style={{ paddingLeft: 21 }} className="relative flex items-center gap-1.5">
                 <TaskRowContent
                   item={activeItem}
                   level={0}
@@ -1139,6 +1338,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
                   onEditUrgency={() => {}}
                   onEditEstimatedTime={() => {}}
                   onLinkTask={() => {}}
+                  onScheduleTask={() => {}}
                   toggleIndent={toggleIndent}
                   toggleCollapse={toggleCollapse}
                 />
@@ -1151,7 +1351,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
                   cur = parentMap.get(cur);
                 }
                 return (
-                  <div key={desc.id} style={{ paddingLeft: 21 + (descLevel + 1) * 20 }}>
+                  <div key={desc.id} style={{ paddingLeft: 21 + (descLevel + 1) * 20 }} className="relative flex items-center gap-1.5">
                     <TaskRowContent
                       item={desc}
                       level={descLevel + 1}
@@ -1166,6 +1366,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
                       onEditUrgency={() => {}}
                       onEditEstimatedTime={() => {}}
                       onLinkTask={() => {}}
+                      onScheduleTask={() => {}}
                       toggleIndent={toggleIndent}
                       toggleCollapse={toggleCollapse}
                     />
@@ -1179,7 +1380,7 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
 
       <form
         onSubmit={(e) => { e.preventDefault(); addItem(); }}
-        className="flex items-center gap-1.5 border-t border-[#232B3B] pt-1.5"
+        className="flex shrink-0 items-center gap-1.5 border-t border-[#232B3B] pt-1.5"
       >
         <AutoGrowInput
           expand
@@ -1321,6 +1522,129 @@ export const TodoListWidget = memo(function TodoListWidget({ config, onConfigCha
           </div>
         </div>
       )}
+
+      {scheduleTarget &&
+        createPortal(
+          <div
+            ref={schedulePopoverRef}
+            style={{ position: 'fixed', top: scheduleTarget.top, left: scheduleTarget.left }}
+            className="z-[var(--z-menu)] w-[304px] rounded-xl border border-[#232B3B] bg-[#141A26] p-3 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-xl select-none"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <FiCalendar size={12} className="shrink-0 text-[#FFC20D]" />
+                <span className="truncate text-xs font-semibold text-[#DCE4EC]">
+                  Agendar tarea
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScheduleTarget(null)}
+                aria-label="Cerrar popover"
+                className="rounded p-0.5 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+              >
+                <FiX size={13} />
+              </button>
+            </div>
+
+            <p className="mb-2.5 truncate rounded border border-[#232B3B] bg-[#0D111A] px-2 py-1 text-[11px] text-[#DCE4EC]">
+              {scheduleTarget.item.text}
+            </p>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleConfirmSchedule();
+              }}
+              className="space-y-2.5"
+            >
+              <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2">
+                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+                  Fecha
+                  <input
+                    type="date"
+                    value={scheduleDate}
+                    onChange={(e) => setScheduleDate(e.target.value)}
+                    className="w-full min-w-0 [color-scheme:dark] tabular-nums rounded border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] text-[#DCE4EC] outline-none focus:border-[#FFC20D] [&::-webkit-calendar-picker-indicator]:ml-1 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-75 [&::-webkit-calendar-picker-indicator]:hover:opacity-100"
+                  />
+                </label>
+                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+                  Hora
+                  <input
+                    type="time"
+                    value={scheduleTime}
+                    onChange={(e) => setScheduleTime(e.target.value)}
+                    className="w-full min-w-0 [color-scheme:dark] tabular-nums rounded border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] text-[#DCE4EC] outline-none focus:border-[#FFC20D] [&::-webkit-calendar-picker-indicator]:ml-1 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-75 [&::-webkit-calendar-picker-indicator]:hover:opacity-100"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+                  <FiTag size={10} />
+                  Etiqueta
+                </span>
+                {tags.length === 0 ? (
+                  <p className="rounded border border-[#232B3B] bg-[#0D111A] px-2 py-1.5 text-[11px] text-[#8B9BB0]/70">
+                    Sin etiquetas (créalas en Calendario)
+                  </p>
+                ) : (
+                  <div className="flex max-h-36 flex-col gap-0.5 overflow-y-auto rounded-lg border border-[#232B3B] bg-[#0D111A] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setScheduleTagId(null)}
+                      className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors cursor-pointer ${
+                        scheduleTagId === null
+                          ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 font-medium text-[#FFC20D]'
+                          : 'border border-transparent text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                      }`}
+                    >
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#313D53]" />
+                      <span className="truncate">Sin etiqueta</span>
+                    </button>
+                    {tags.map((tag) => {
+                      const active = scheduleTagId === tag.id;
+                      const hex = tagColorHex(tag.color) ?? '#8B9BB0';
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          onClick={() => setScheduleTagId(tag.id)}
+                          className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors cursor-pointer ${
+                            active
+                              ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 font-medium text-[#FFC20D]'
+                              : 'border border-transparent text-[#DCE4EC] hover:bg-[#1C2436]'
+                          }`}
+                        >
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: hex }}
+                          />
+                          <span className="truncate">{tag.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between pt-0.5">
+                <span className="font-mono text-[10px] text-[#8B9BB0]">
+                  Duración: {estimatedMinutesOf(scheduleTarget.item, 30)}m
+                </span>
+                <button
+                  type="submit"
+                  disabled={scheduling}
+                  className="rounded bg-[#FFC20D] px-2.5 py-1 text-[11px] font-semibold text-[#0D111A] transition-colors hover:bg-[#E6AD05] disabled:opacity-50 cursor-pointer"
+                >
+                  {scheduling ? 'Guardando...' : 'Agendar'}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 });

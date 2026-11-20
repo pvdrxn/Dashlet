@@ -28,6 +28,32 @@ type BusEvents = {
    * ataba a todos.
    */
   'open-task-picker': { widgetId: string };
+  'calendar:changed': {
+    source?: 'calendar-view' | 'calendar-widget' | 'todo' | 'command-palette';
+    date?: string;
+  };
+  'todo:remove': { todoId: string };
+  'tags:changed': { source?: 'calendar-view' | 'todo' };
+  'todo:quick-add': {
+    text: string;
+    urgency?: 1 | 2 | 3;
+    estimatedTime?: number;
+    estimatedTimeUnit?: 'min' | 'hr';
+  };
+  'todo:sync': {
+    items: {
+      id: string;
+      text: string;
+      completed: boolean;
+      urgency?: 1 | 2 | 3;
+      estimatedTime?: number;
+      estimatedTimeUnit?: 'min' | 'hr';
+      tabName?: string;
+    }[];
+  };
+  'notes:changed': { filename?: string };
+  'pomodoro:toggle': Record<string, never>;
+  'toast:show': { title: string; body?: string; variant?: 'info' | 'reminder' | 'success' };
 };
 
 type EventHandler<T> = (data: T) => void;
@@ -45,6 +71,10 @@ class WidgetBus {
       set.delete(handler as EventHandler<unknown>);
       if (set.size === 0) this.listeners.delete(event);
     };
+  }
+
+  hasListeners<K extends keyof BusEvents>(event: K): boolean {
+    return (this.listeners.get(event)?.size ?? 0) > 0;
   }
 
   emit<K extends keyof BusEvents>(event: K, data: BusEvents[K]): void {

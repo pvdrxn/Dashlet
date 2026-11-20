@@ -3,6 +3,7 @@ import type {
   NoteContentDto,
   CreateNoteDto,
   UpdateNoteDto,
+  DailyNoteDto,
 } from '@widget-master/shared';
 import { request } from './request';
 
@@ -13,8 +14,32 @@ const BASE = import.meta.env.PROD
 /**
  * Lista todos los archivos de notas (.md / .txt) almacenados localmente.
  */
-export async function fetchNotes(): Promise<NoteFileDto[]> {
-  return request<NoteFileDto[]>(BASE);
+export async function fetchNotes(q?: string): Promise<NoteFileDto[]> {
+  const trimmed = q?.trim();
+  const query = trimmed ? `?q=${encodeURIComponent(trimmed)}` : '';
+  return request<NoteFileDto[]>(`${BASE}${query}`);
+}
+
+/**
+ * Obtiene o crea la nota diaria para `date` (`YYYY-MM-DD`).
+ */
+export async function getOrCreateDailyNote(date: string): Promise<NoteContentDto> {
+  return request<NoteContentDto>(`${BASE}/daily`, {
+    method: 'POST',
+    body: JSON.stringify({ date } satisfies DailyNoteDto),
+  });
+}
+
+/**
+ * Obtiene la nota del día y agrega una línea en formato lista al final sin renombrarla.
+ */
+export async function appendToDailyNote(date: string, line: string): Promise<NoteContentDto> {
+  const trimmed = line.trim();
+  const note = await getOrCreateDailyNote(date);
+  if (!trimmed) return note;
+  const base = note.content.replace(/\r\n/g, '\n').trimEnd();
+  const nextContent = base ? `${base}\n- ${trimmed}\n` : `- ${trimmed}\n`;
+  return updateNote(note.filename, { content: nextContent });
 }
 
 /**

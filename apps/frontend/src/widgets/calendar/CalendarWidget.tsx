@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { FiChevronLeft, FiChevronRight, FiGrid, FiList, FiPlus, FiTrash2, FiX, FiCalendar } from 'react-icons/fi';
+import {
+  FiCheck,
+  FiChevronLeft,
+  FiChevronRight,
+  FiGrid,
+  FiList,
+  FiPlus,
+  FiTrash2,
+  FiX,
+  FiCalendar,
+} from 'react-icons/fi';
 import { DEFAULT_DURATION_MIN, tagColorHex } from '@widget-master/shared';
 import type { CalendarEventDto, TagDto } from '@widget-master/shared';
 import * as api from '../../api/calendar';
 import * as tagsApi from '../../api/tags';
+import { useTodayKey } from '../../hooks/useTodayKey';
+import { widgetBus } from '../widget-bus';
 import {
   addDays,
   addMonths,
@@ -63,7 +75,16 @@ const MAX_DOTS = 3;
 const NEUTRAL_DOT = 'var(--color-gray-500)';
 
 const HEADER_BUTTON =
-  'flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200 cursor-pointer';
+  'flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer';
+
+function formatCompactDuration(minutes: number): string {
+  const mins = minutes > 0 ? minutes : DEFAULT_DURATION_MIN;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h${String(m).padStart(2, '0')}`;
+}
 
 function nowMinutes(): number {
   const d = new Date();
@@ -79,7 +100,7 @@ function defaultStartMin(date: string): number {
 export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWidgetProps) {
   const { t } = useTranslation();
   const viewMode: ViewMode = config.viewMode === 'day' ? 'day' : 'month';
-  const today = dateKey(new Date());
+  const today = useTodayKey();
 
   /*
    * El config y el callback, en refs.
@@ -224,6 +245,24 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
     }
   }, [syncAgenda, patchConfig]);
 
+  useEffect(() => {
+    const offCal = widgetBus.on('calendar:changed', ({ source }) => {
+      if (source === 'calendar-widget') return;
+      setReload((r) => r + 1);
+      syncAgenda();
+    });
+    const offTags = widgetBus.on('tags:changed', () => {
+      tagsApi
+        .fetchTags()
+        .then(setTags)
+        .catch(() => {});
+    });
+    return () => {
+      offCal();
+      offTags();
+    };
+  }, [syncAgenda]);
+
   /* ---------------------------------------------------------------------- */
   /* Navegacion                                                              */
   /* ---------------------------------------------------------------------- */
@@ -324,6 +363,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
         .then((saved) => {
           setEvents((prev) => prev.map((e) => (e.id === saved.id ? saved : e)));
           if (saved.date === dateKey(new Date())) syncAgenda();
+          widgetBus.emit('calendar:changed', { source: 'calendar-widget', date: saved.date });
         })
         .catch(() => {
           // Sin esto, un fallo dejaba en pantalla un cambio que el servidor no tiene.
@@ -341,6 +381,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
       durationMin: DEFAULT_DURATION_MIN,
       title,
       tagId,
+      completed: false,
       deletedAt: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -351,6 +392,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
       .then((saved) => {
         setEvents((prev) => prev.map((e) => (e.id === draft.id ? saved : e)));
         if (date === dateKey(new Date())) syncAgenda();
+        widgetBus.emit('calendar:changed', { source: 'calendar-widget', date });
       })
       .catch(() => setEvents((prev) => prev.filter((e) => e.id !== draft.id)));
   };
@@ -362,10 +404,37 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
       .deleteEvent(target.id)
       .then(() => {
         if (target.date === dateKey(new Date())) syncAgenda();
+        widgetBus.emit('calendar:changed', { source: 'calendar-widget', date: target.date });
       })
       // El borrado fallo: se vuelve a pedir el rango, que trae el bloque de vuelta.
       .catch(() => setReload((n) => n + 1));
   };
+
+  const toggleCompleted = useCallback(
+    (target: CalendarEventDto) => {
+      if (target.id.startsWith('tmp-')) return;
+      const nextCompleted = !target.completed;
+      setEvents((prev) =>
+        prev.map((e) => (e.id === target.id ? { ...e, completed: nextCompleted } : e)),
+      );
+      api
+        .updateEvent(target.id, { completed: nextCompleted })
+        .then((saved) => {
+          setEvents((prev) => prev.map((e) => (e.id === saved.id ? saved : e)));
+          if (saved.date === dateKey(new Date())) syncAgenda();
+          widgetBus.emit('calendar:changed', {
+            source: 'calendar-widget',
+            date: saved.date,
+          });
+        })
+        .catch(() => {
+          setEvents((prev) =>
+            prev.map((e) => (e.id === target.id ? { ...e, completed: target.completed } : e)),
+          );
+        });
+    },
+    [syncAgenda],
+  );
 
   /* ---------------------------------------------------------------------- */
   /* Render                                                                  */
@@ -382,142 +451,145 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
      * o mas-- las pone lado a lado y la lista gana el alto entero.
      */
     <div className="@container relative flex h-full min-h-0 flex-col gap-2 text-gray-200">
-      <header className="flex h-6 shrink-0 items-center gap-1">
-        <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-[#DCE4EC]" title={headerLabel}>
-          {headerLabel}
-        </h3>
+      <header className="flex h-7 shrink-0 items-center justify-between gap-1.5">
+        <div className="flex min-w-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={goPrev}
+            aria-label={
+              viewMode === 'month' ? t('calendar.prevMonth', 'Previous month') : t('calendar.widget.prevDay', 'Previous day')
+            }
+            className={HEADER_BUTTON}
+          >
+            <FiChevronLeft size={14} />
+          </button>
+          <h3 className="min-w-0 truncate px-0.5 text-xs font-semibold text-[#DCE4EC]" title={headerLabel}>
+            {headerLabel}
+          </h3>
+          <button
+            type="button"
+            onClick={goNext}
+            aria-label={
+              viewMode === 'month' ? t('calendar.nextMonth', 'Next month') : t('calendar.widget.nextDay', 'Next day')
+            }
+            className={HEADER_BUTTON}
+          >
+            <FiChevronRight size={14} />
+          </button>
+        </div>
 
-        {tags.length > 0 && (
-          <div ref={tagMenuRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setTagMenuOpen((o) => !o)}
-              title={t('calendar.filterCategory', 'Filtrar por categoría')}
-              className={`flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
-                selectedTagId && tagById.get(selectedTagId)
-                  ? 'border-[#313D53] bg-[#1C2436] text-[#DCE4EC] hover:border-[#FFC20D]/40'
-                  : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:border-[#313D53] hover:text-[#DCE4EC]'
-              }`}
-            >
-              {selectedTagId && tagById.get(selectedTagId) ? (
-                <>
-                  <span
-                    className="h-2 w-2 rounded-full shrink-0"
-                    style={{ backgroundColor: tagColorHex(tagById.get(selectedTagId)?.color ?? null) ?? undefined }}
-                  />
-                  <span className="truncate max-w-[75px] font-medium">{tagById.get(selectedTagId)?.name}</span>
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleSetTag(null);
-                    }}
-                    className="ml-0.5 rounded p-0.5 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] transition-colors"
-                    title={t('calendar.clearFilter', 'Limpiar')}
-                  >
-                    <FiX size={10} />
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#8B9BB0]/50 shrink-0" />
-                  <span className="text-[#8B9BB0]">{t('calendar.allCategories', 'Todas')}</span>
-                </>
-              )}
-            </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => select(today)}
+            className="h-6 shrink-0 rounded px-1.5 text-[11px] font-medium text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+          >
+            {t('calendar.today', 'Today')}
+          </button>
 
-            {tagMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 z-30 min-w-[140px] max-h-48 overflow-y-auto rounded-lg border border-[#232B3B] bg-[#141A26] p-1 shadow-2xl backdrop-blur-md">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSetTag(null);
-                    setTagMenuOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-left cursor-pointer transition-colors ${
-                    selectedTagId === null ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
-                  }`}
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#8B9BB0]/50" />
-                  <span>{t('calendar.allCategories', 'Todas')}</span>
-                </button>
-                {tags.map((t) => (
+          {tags.length > 0 && (
+            <div ref={tagMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setTagMenuOpen((o) => !o)}
+                title={t('calendar.filterCategory', 'Filtrar por categoría')}
+                className={`flex items-center gap-1.5 rounded border px-1.5 py-0.5 text-[11px] transition-colors cursor-pointer ${
+                  selectedTagId && tagById.get(selectedTagId)
+                    ? 'border-[#313D53] bg-[#1C2436] text-[#DCE4EC] hover:border-[#FFC20D]/40'
+                    : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:border-[#313D53] hover:text-[#DCE4EC]'
+                }`}
+              >
+                {selectedTagId && tagById.get(selectedTagId) ? (
+                  <>
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: tagColorHex(tagById.get(selectedTagId)?.color ?? null) ?? undefined }}
+                    />
+                    <span className="truncate max-w-[60px] font-medium">{tagById.get(selectedTagId)?.name}</span>
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSetTag(null);
+                      }}
+                      className="ml-0.5 rounded p-0.5 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] transition-colors"
+                      title={t('calendar.clearFilter', 'Limpiar')}
+                    >
+                      <FiX size={10} />
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#8B9BB0]/50 shrink-0" />
+                    <span className="hidden @sm:inline text-[#8B9BB0]">{t('calendar.allCategories', 'Todas')}</span>
+                  </>
+                )}
+              </button>
+
+              {tagMenuOpen && (
+                <div className="absolute right-0 top-full mt-1.5 z-30 min-w-[140px] max-h-48 overflow-y-auto rounded-lg border border-[#232B3B] bg-[#141A26] p-1 shadow-2xl backdrop-blur-md">
                   <button
-                    key={t.id}
                     type="button"
                     onClick={() => {
-                      handleSetTag(t.id);
+                      handleSetTag(null);
                       setTagMenuOpen(false);
                     }}
                     className={`flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-left cursor-pointer transition-colors ${
-                      selectedTagId === t.id ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                      selectedTagId === null ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
                     }`}
                   >
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ backgroundColor: tagColorHex(t.color) ?? undefined }}
-                    />
-                    <span className="truncate">{t.name}</span>
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#8B9BB0]/50" />
+                    <span>{t('calendar.allCategories', 'Todas')}</span>
                   </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+                  {tags.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        handleSetTag(t.id);
+                        setTagMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-left cursor-pointer transition-colors ${
+                        selectedTagId === t.id ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                      }`}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: tagColorHex(t.color) ?? undefined }}
+                      />
+                      <span className="truncate">{t.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
-        <div className="h-3.5 w-px bg-white/10 mx-0.5 shrink-0" />
-
-        <button
-          type="button"
-          onClick={goPrev}
-          aria-label={
-            viewMode === 'month' ? t('calendar.prevMonth', 'Previous month') : t('calendar.widget.prevDay', 'Previous day')
-          }
-          className={HEADER_BUTTON}
-        >
-          <FiChevronLeft size={14} />
-        </button>
-        <button
-          type="button"
-          onClick={() => select(today)}
-          className="h-6 shrink-0 rounded px-1.5 text-xs text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200"
-        >
-          {t('calendar.today', 'Today')}
-        </button>
-        <button
-          type="button"
-          onClick={goNext}
-          aria-label={
-            viewMode === 'month' ? t('calendar.nextMonth', 'Next month') : t('calendar.widget.nextDay', 'Next day')
-          }
-          className={HEADER_BUTTON}
-        >
-          <FiChevronRight size={14} />
-        </button>
-        {/* El icono es el del modo al que se pasa, no el del actual. */}
-        <button
-          type="button"
-          onClick={toggleMode}
-          aria-label={viewMode === 'month' ? t('calendar.widget.dayView', 'Day view') : t('calendar.widget.monthView', 'Month view')}
-          title={viewMode === 'month' ? t('calendar.widget.dayView', 'Day view') : t('calendar.widget.monthView', 'Month view')}
-          className={HEADER_BUTTON}
-        >
-          {viewMode === 'month' ? <FiList size={13} /> : <FiGrid size={13} />}
-        </button>
+          {/* El icono es el del modo al que se pasa, no el del actual. */}
+          <button
+            type="button"
+            onClick={toggleMode}
+            aria-label={viewMode === 'month' ? t('calendar.widget.dayView', 'Day view') : t('calendar.widget.monthView', 'Month view')}
+            title={viewMode === 'month' ? t('calendar.widget.dayView', 'Day view') : t('calendar.widget.monthView', 'Month view')}
+            className={HEADER_BUTTON}
+          >
+            {viewMode === 'month' ? <FiList size={13} /> : <FiGrid size={13} />}
+          </button>
+        </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 @sm:flex-row @sm:gap-2.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 @md:flex-row @md:gap-3">
         {viewMode === 'month' && (
-          <div className="flex shrink-0 flex-col @sm:w-48 @lg:w-56">
-            <div className="grid grid-cols-7" aria-hidden="true">
+          <div className="flex shrink-0 flex-col @md:w-56 @lg:w-60">
+            <div className="grid grid-cols-7 gap-0.5" aria-hidden="true">
               {weekdayInitials().map((w, i) => (
-                <span key={i} className="h-4 text-center text-[10px] leading-4 text-[#8B9BB0]">
+                <span key={i} className="h-5 text-center text-[10px] font-medium leading-5 text-[#8B9BB0]">
                   {w}
                 </span>
               ))}
             </div>
-            <div className="grid grid-cols-7">
+            <div className="grid grid-cols-7 gap-0.5">
               {grid.flat().map((cell) => {
                 const info = byDate.get(cell.key);
                 const isSelected = cell.key === selectedDate;
@@ -534,7 +606,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     title={label}
                     aria-pressed={isSelected}
                     aria-current={isCurrent ? 'date' : undefined}
-                    className={`relative flex h-[22px] items-center justify-center rounded transition-colors ${
+                    className={`relative flex h-[34px] flex-col items-center justify-start pt-1 gap-0.5 rounded transition-colors ${
                       isSelected
                         ? 'bg-[#FFC20D]/20 ring-1 ring-[#FFC20D]/60 text-[#DCE4EC]'
                         : info && info.count > 0
@@ -545,7 +617,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     }`}
                   >
                     <span
-                      className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] tabular-nums ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] tabular-nums ${
                         isCurrent
                           ? 'bg-[#FFC20D] font-semibold text-[#0D111A]'
                           : isSelected
@@ -560,12 +632,12 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     {info && (
                       <span
                         aria-hidden="true"
-                        className={`absolute bottom-px flex gap-[2px] ${cell.inMonth ? '' : 'opacity-40'}`}
+                        className={`flex gap-[2px] mt-0.5 ${cell.inMonth ? '' : 'opacity-40'}`}
                       >
                         {info.dots.map((hex) => (
                           <span
                             key={hex}
-                            className="h-[3px] w-[3px] rounded-full"
+                            className="h-[3.5px] w-[3.5px] shrink-0 rounded-full"
                             style={{ backgroundColor: hex }}
                           />
                         ))}
@@ -578,28 +650,40 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
           </div>
         )}
 
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex h-6 shrink-0 items-center gap-2">
-            {viewMode === 'month' && (
-              <span className="min-w-0 truncate text-xs font-medium text-gray-300">
-                {formatDayLabel(selectedDate)}
+        <section
+          className={`flex min-h-0 min-w-0 flex-1 flex-col ${
+            viewMode === 'month'
+              ? 'border-t border-[#232B3B] pt-2 @md:border-t-0 @md:border-l @md:pt-0 @md:pl-3'
+              : ''
+          }`}
+        >
+          <div className="mb-1 flex h-6 shrink-0 items-center gap-1.5">
+            {viewMode === 'month' ? (
+              <>
+                <span className="min-w-0 truncate text-xs font-medium text-[#DCE4EC]">
+                  {formatDayLabel(selectedDate)}
+                </span>
+                <span className="shrink-0 text-[11px] tabular-nums text-[#8B9BB0]">
+                  · {dayEvents.length}
+                </span>
+              </>
+            ) : (
+              <span className="shrink-0 text-[11px] tabular-nums text-[#8B9BB0]">
+                {eventsLabel(dayEvents.length)}
               </span>
             )}
-            <span className="shrink-0 text-xs tabular-nums text-gray-500">
-              {eventsLabel(dayEvents.length)}
-            </span>
             <button
               type="button"
               onClick={startCreate}
               aria-label={t('calendar.widget.addBlock', 'Add block')}
               title={t('calendar.widget.addBlock', 'Add block')}
-              className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200"
+              className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#FFC20D] transition-colors hover:bg-[#232B3B] cursor-pointer"
             >
               <FiPlus size={13} />
             </button>
           </div>
 
-          <div className="min-h-0 max-h-[280px] flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
             {status === 'loading' && (
               <div className="flex flex-col gap-1.5 py-1" aria-hidden="true">
                 <div className="skeleton h-4 w-full rounded" />
@@ -639,55 +723,89 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
             {dayEvents.map((e) => {
               const tag = e.tagId ? tagById.get(e.tagId) : undefined;
               const hex = tag ? tagColorHex(tag.color) : null;
+              const inProgress =
+                showPast && nowMin >= e.startMin && nowMin < e.startMin + e.durationMin;
               const past = showPast && e.startMin + e.durationMin <= nowMin;
+              const durationLabel = formatCompactDuration(e.durationMin);
+              const eventTooltip = tag
+                ? `${formatHour(e.startMin)} · ${durationLabel} · ${tag.name} · ${e.title}`
+                : `${formatHour(e.startMin)} · ${durationLabel} · ${e.title}`;
               return (
                 <div
                   key={e.id}
-                  className="flex items-center gap-1 rounded px-1 py-0.5 text-xs transition-colors hover:bg-white/[0.04]"
+                  className={`group flex items-center gap-2 rounded-md bg-[#182030]/60 px-2 py-1.5 text-xs transition-colors hover:bg-[#1C2436] ${
+                    e.completed ? 'opacity-65' : ''
+                  }`}
                 >
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-[2.5px] shrink-0 rounded-full"
+                    style={{ backgroundColor: hex ?? NEUTRAL_DOT }}
+                  />
+                  <button
+                    type="button"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      toggleCompleted(e);
+                    }}
+                    aria-label={
+                      e.completed
+                        ? t('calendar.widget.markIncomplete', {
+                            title: e.title,
+                            defaultValue: `Mark ${e.title} incomplete`,
+                          })
+                        : t('calendar.widget.markComplete', {
+                            title: e.title,
+                            defaultValue: `Mark ${e.title} complete`,
+                          })
+                    }
+                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                      e.completed
+                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
+                        : 'border-[#313D53] hover:border-[#FFC20D]'
+                    }`}
+                  >
+                    {e.completed && <FiCheck size={9} strokeWidth={3} />}
+                  </button>
                   <button
                     type="button"
                     onClick={() => startEdit(e)}
                     aria-label={t('calendar.widget.editEvent', { title: e.title, defaultValue: `Edit ${e.title}` })}
-                    title={`${formatHour(e.startMin)} · ${e.title}`}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    title={eventTooltip}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
                   >
-                    <span className="w-9 shrink-0 tabular-nums text-gray-500">{formatHour(e.startMin)}</span>
-                    {/*
-                     * El color va en el punto y, cuando hay ancho, en el nombre de la
-                     * etiqueta. Nunca en el fondo: el fondo sigue siendo la superficie
-                     * del widget, igual que en el panel del dia de la vista.
-                     */}
                     <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: hex ?? NEUTRAL_DOT }}
-                    />
-                    {tag && (
-                      <span
-                        className="hidden max-w-[5rem] shrink-0 truncate @md:inline"
-                        style={{ color: hex ?? 'var(--color-gray-300)' }}
-                      >
-                        {tag.name}
-                      </span>
-                    )}
-                    <span className={`min-w-0 flex-1 truncate ${past ? 'text-gray-500' : 'text-gray-200'}`}>
+                      className={`min-w-0 flex-1 truncate ${
+                        e.completed
+                          ? 'line-through text-[#8B9BB0]'
+                          : past
+                            ? 'text-[#8B9BB0]/70'
+                            : 'text-[#DCE4EC]'
+                      }`}
+                    >
                       {e.title}
+                    </span>
+                    <span
+                      className={`shrink-0 text-[11px] tabular-nums ${
+                        inProgress && !e.completed
+                          ? 'font-medium text-[#FFC20D]'
+                          : 'text-[#8B9BB0]'
+                      }`}
+                    >
+                      {formatHour(e.startMin)} · {durationLabel}
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => remove(e)}
                     aria-label={t('calendar.widget.deleteEvent', { title: e.title, defaultValue: `Delete ${e.title}` })}
-                    className="shrink-0 rounded p-0.5 text-gray-500 transition-colors hover:text-danger"
+                    className="-ml-2 flex w-0 shrink-0 items-center justify-center overflow-hidden rounded p-0.5 text-[#8B9BB0] opacity-0 transition-all hover:text-danger focus:ml-0 focus:w-5 focus:opacity-100 group-hover:ml-0 group-hover:w-5 group-hover:opacity-100 cursor-pointer"
                   >
                     <FiTrash2 size={11} />
                   </button>
                 </div>
               );
             })}
-
-
           </div>
         </section>
       </div>
