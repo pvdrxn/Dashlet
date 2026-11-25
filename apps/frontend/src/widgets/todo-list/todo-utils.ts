@@ -180,6 +180,7 @@ export interface QuickTodoPayload {
   urgency?: 1 | 2 | 3;
   estimatedTime?: number;
   estimatedTimeUnit?: 'min' | 'hr';
+  tabId?: string;
 }
 
 export function parseQuickTodo(raw: string): QuickTodoPayload {
@@ -245,11 +246,18 @@ export async function quickAddTodoFallback(payload: QuickTodoPayload): Promise<v
       typeof cfg.activeTabId === 'string' && rawTabs.some((t) => t.id === cfg.activeTabId)
         ? cfg.activeTabId
         : rawTabs[0].id;
+    const targetTabId =
+      payload.tabId && rawTabs.some((t) => t.id === payload.tabId) ? payload.tabId : activeTabId;
     let nextItemsForActive: TodoItem[] = [];
     const nextTabs = rawTabs.map((t) => {
-      if (t.id !== activeTabId) return t;
-      nextItemsForActive = [...(Array.isArray(t.items) ? t.items : []), newItem];
-      return { ...t, items: nextItemsForActive };
+      const items = Array.isArray(t.items) ? t.items : [];
+      if (t.id === targetTabId) {
+        const nextItems = [...items, newItem];
+        if (t.id === activeTabId) nextItemsForActive = nextItems;
+        return { ...t, items: nextItems };
+      }
+      if (t.id === activeTabId) nextItemsForActive = items;
+      return t;
     });
     await widgetsApi.updateWidget(target.id, {
       config: { ...cfg, tabs: nextTabs, activeTabId, items: nextItemsForActive },

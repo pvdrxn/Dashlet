@@ -2,13 +2,20 @@ import { memo } from 'react';
 import {
   FiGrid,
   FiCalendar,
-  FiTable,
   FiTrash2,
   FiSettings,
   FiBarChart2,
+  FiFileText,
 } from 'react-icons/fi';
+import { LuFlame } from 'react-icons/lu';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { Yoga02Icon } from '@hugeicons/core-free-icons';
 import { useTranslation } from 'react-i18next';
 import type { ViewId } from '../views';
+
+function ZenIcon({ size = 19 }: { size?: number }) {
+  return <HugeiconsIcon icon={Yoga02Icon} size={size} strokeWidth={1.8} />;
+}
 
 export interface FloatingSidebarProps {
   activeViewId: ViewId;
@@ -29,8 +36,10 @@ export const FloatingSidebar = memo(function FloatingSidebar({
 
   const isDashboardActive =
     (activeViewId === 'dashboard' || activeViewId === 'widgets') && !trashOpen;
+  const isZenActive = activeViewId === 'zen' && !trashOpen;
+  const isHabitsActive = activeViewId === 'habits' && !trashOpen;
+  const isNotesActive = activeViewId === 'notes' && !trashOpen;
   const isCalendarActive = activeViewId === 'calendar' && !trashOpen;
-  const isTableActive = activeViewId === 'table' && !trashOpen;
   const isStatsActive = activeViewId === 'stats' && !trashOpen;
 
   const views = [
@@ -41,16 +50,28 @@ export const FloatingSidebar = memo(function FloatingSidebar({
       isActive: isDashboardActive,
     },
     {
+      id: 'zen' as const,
+      label: t('sidebar.zen.label', 'Modo Zen'),
+      icon: ZenIcon,
+      isActive: isZenActive,
+    },
+    {
+      id: 'habits' as const,
+      label: t('sidebar.habits.label', 'Hábitos'),
+      icon: LuFlame,
+      isActive: isHabitsActive,
+    },
+    {
+      id: 'notes' as const,
+      label: t('sidebar.notes.label', 'Notas'),
+      icon: FiFileText,
+      isActive: isNotesActive,
+    },
+    {
       id: 'calendar' as const,
       label: t('sidebar.calendar.label', 'Calendario'),
       icon: FiCalendar,
       isActive: isCalendarActive,
-    },
-    {
-      id: 'table' as const,
-      label: t('sidebar.table.label', 'Tablas'),
-      icon: FiTable,
-      isActive: isTableActive,
     },
     {
       id: 'stats' as const,

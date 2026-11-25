@@ -1,16 +1,17 @@
-import { useEffect, useState, useCallback } from 'react';
-import { FiX, FiClock, FiList } from 'react-icons/fi';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  FiX,
+  FiClock,
+  FiList,
+  FiSearch,
+  FiFolder,
+  FiChevronDown,
+} from 'react-icons/fi';
 import * as api from '../api/widgets';
 import { widgetBus } from '../widgets/widget-bus';
 import type { WidgetData } from '../widgets/types';
-
-interface TodoItem {
-  id: string;
-  text: string;
-  completed: boolean;
-  estimatedTime?: number;
-  estimatedTimeUnit?: 'min' | 'hr';
-}
+import type { TodoItem, TodoTab } from '../widgets/todo-list/todo-utils';
 
 interface TaskPickerModalProps {
   /**
@@ -21,18 +22,44 @@ interface TaskPickerModalProps {
   onClose: () => void;
 }
 
+interface TodoListOption {
+  key: string;
+  widgetId: string;
+  name: string;
+  items: TodoItem[];
+}
+
 function formatEstimatedTime(time?: number, unit?: 'min' | 'hr'): string | null {
   if (!time || time <= 0) return null;
   return unit === 'hr' ? `${time}hr` : `${time}min`;
 }
 
+function filterPendingItems(rawItems: unknown): TodoItem[] {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems.filter(
+    (item): item is TodoItem =>
+      Boolean(item) &&
+      typeof (item as TodoItem).id === 'string' &&
+      typeof (item as TodoItem).text === 'string' &&
+      !(item as TodoItem).completed &&
+      (item as TodoItem).text.trim().length > 0,
+  );
+}
+
 export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProps) {
-  const [todoLists, setTodoLists] = useState<WidgetData[]>([]);
+  const [todoWidgets, setTodoWidgets] = useState<WidgetData[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [selectedListKey, setSelectedListKey] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const load = useCallback(() => {
-    api.fetchWidgets().then((widgets) => {
-      setTodoLists(widgets.filter((w) => w.type === 'todo-list' && !w.deletedAt));
-    }).catch(() => {});
+    api
+      .fetchWidgets()
+      .then((widgets) => {
+        setTodoWidgets(widgets.filter((w) => w.type === 'todo-list' && !w.deletedAt));
+      })
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   }, []);
 
   useEffect(() => {
@@ -41,90 +68,243 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [onClose]);
 
-  const handleSelect = useCallback((item: TodoItem, widgetId: string) => {
-    if (item.completed) return;
-    const estimatedMinutes = item.estimatedTime != null
-      ? item.estimatedTimeUnit === 'hr'
-        ? item.estimatedTime * 60
-        : item.estimatedTime
-      : undefined;
-    console.log('[picker] target', targetWidgetId);
-    widgetBus.emit('task:select', {
-      taskId: item.id,
-      taskName: item.text,
-      estimatedMinutes,
-      widgetId,
-      targetWidgetId,
-    });
-    onClose();
-  }, [onClose, targetWidgetId]);
+  const lists = useMemo<TodoListOption[]>(() => {
+    const multipleWidgets = todoWidgets.length > 1;
+    const result: TodoListOption[] = [];
 
-  return (
+    for (const widget of todoWidgets) {
+      const cfg = (widget.config ?? {}) as Record<string, unknown>;
+      const widgetTitle =
+        typeof cfg.title === 'string' && cfg.title.trim() ? cfg.title.trim() : 'To-Do List';
+
+      if (Array.isArray(cfg.tabs) && cfg.tabs.length > 0) {
+        const tabs = cfg.tabs as Partial<TodoTab>[];
+        tabs.forEach((tab, index) => {
+          const tabId = typeof tab?.id === 'string' && tab.id ? tab.id : `tab-${index}`;
+          const tabName =
+            typeof tab?.name === 'string' && tab.name.trim() ? tab.name.trim() : 'General';
+          result.push({
+            key: `${widget.id}::${tabId}`,
+            widgetId: widget.id,
+            name: multipleWidgets ? `${widgetTitle} · ${tabName}` : tabName,
+            items: filterPendingItems(tab?.items),
+          });
+        });
+      } else {
+        result.push({
+          key: `${widget.id}::default`,
+          widgetId: widget.id,
+          name: widgetTitle,
+          items: filterPendingItems(cfg.items),
+        });
+      }
+    }
+
+    return result;
+  }, [todoWidgets]);
+
+  const totalPendingCount = useMemo(
+    () => lists.reduce((sum, list) => sum + list.items.length, 0),
+    [lists],
+  );
+
+  const visibleLists = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const scoped =
+      selectedListKey === 'all'
+        ? lists
+        : lists.filter((list) => list.key === selectedListKey);
+
+    return scoped
+      .map((list) => {
+        const filtered = normalizedQuery
+          ? list.items.filter((item) => item.text.toLowerCase().includes(normalizedQuery))
+          : list.items;
+        return { ...list, items: filtered };
+      })
+      .filter((list) => list.items.length > 0);
+  }, [lists, selectedListKey, searchQuery]);
+
+  const handleSelect = useCallback(
+    (item: TodoItem, widgetId: string) => {
+      if (item.completed) return;
+      const estimatedMinutes =
+        item.estimatedTime != null
+          ? item.estimatedTimeUnit === 'hr'
+            ? item.estimatedTime * 60
+            : item.estimatedTime
+          : undefined;
+      widgetBus.emit('task:select', {
+        taskId: item.id,
+        taskName: item.text,
+        estimatedMinutes,
+        widgetId,
+        targetWidgetId,
+      });
+      onClose();
+    },
+    [onClose, targetWidgetId],
+  );
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/60 p-4"
+      data-task-picker-modal="true"
+      className="fixed inset-0 z-[var(--z-overlay)] flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-gray-700 bg-gray-800 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-gray-700 bg-gray-700 px-4 py-2.5 select-none">
-          <h2 className="text-base font-semibold text-white">Select task</h2>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Vincular tarea"
+        className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] text-[#DCE4EC] shadow-2xl"
+      >
+        {/* Cabecera */}
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#232B3B] bg-[#0D111A] px-4 select-none">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#FFC20D]">
+              <FiClock size={14} />
+            </div>
+            <h2 className="text-sm font-semibold tracking-wide text-[#DCE4EC]">
+              Vincular tarea
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-0.5 text-gray-400 hover:bg-white/10 hover:text-gray-200 leading-none"
-            title="Close"
-            aria-label="Close task picker"
+            className="rounded-lg p-1.5 text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+            title="Cerrar"
+            aria-label="Cerrar selector de tareas"
           >
-            <FiX size={18} />
+            <FiX size={16} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3">
-          {todoLists.length === 0 && (
-            <div className="flex flex-col items-center gap-2 py-8 text-center">
-              <FiList size={22} className="text-gray-600" />
-              <p className="text-sm text-gray-400">No todo lists found.</p>
-              <p className="max-w-[22rem] text-xs text-gray-400">
-                Add a Todo List widget to your dashboard and its tasks will appear here.
+        {/* Filtros: selector de lista y búsqueda */}
+        <div className="flex shrink-0 flex-col gap-2 border-b border-[#232B3B] bg-[#0D111A]/60 px-4 py-2.5 sm:flex-row">
+          <div className="relative flex-1 min-w-0">
+            <FiFolder
+              size={13}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#FFC20D]"
+            />
+            <select
+              value={selectedListKey}
+              onChange={(e) => setSelectedListKey(e.target.value)}
+              aria-label="Seleccionar lista de tareas"
+              className="w-full appearance-none rounded-lg border border-[#232B3B] bg-[#1C2436] py-1.5 pl-8 pr-7 text-xs font-medium text-[#DCE4EC] outline-none transition-colors focus:border-[#FFC20D]/50 [color-scheme:dark] cursor-pointer"
+            >
+              <option value="all">Todas las listas ({totalPendingCount})</option>
+              {lists.map((list) => (
+                <option key={list.key} value={list.key}>
+                  {list.name} ({list.items.length})
+                </option>
+              ))}
+            </select>
+            <FiChevronDown
+              size={13}
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8B9BB0]"
+            />
+          </div>
+
+          <div className="flex flex-1 items-center gap-1.5 rounded-lg border border-[#232B3B] bg-[#141A26] px-2.5 py-1.5 transition-colors focus-within:border-[#FFC20D]/50">
+            <FiSearch size={13} className="shrink-0 text-[#8B9BB0]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar tarea..."
+              aria-label="Buscar tarea"
+              className="w-full min-w-0 bg-transparent text-xs text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpiar búsqueda"
+                className="text-[#8B9BB0] hover:text-[#DCE4EC] cursor-pointer"
+              >
+                <FiX size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Lista de tareas */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4">
+          {!loaded ? (
+            <div className="flex flex-col gap-2" aria-hidden="true">
+              <div className="skeleton h-10 w-full rounded-lg bg-[#1C2436]" />
+              <div className="skeleton h-10 w-full rounded-lg bg-[#1C2436]" />
+              <div className="skeleton h-10 w-2/3 rounded-lg bg-[#1C2436]" />
+            </div>
+          ) : lists.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-10 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0]/70">
+                <FiList size={20} />
+              </div>
+              <p className="text-sm font-medium text-[#DCE4EC]">
+                No se encontraron listas de tareas
+              </p>
+              <p className="max-w-[22rem] text-xs text-[#8B9BB0]">
+                Agrega tareas en tu widget To-Do List para poder vincularlas al temporizador.
               </p>
             </div>
-          )}
-
-          {todoLists.map((widget) => {
-            const items = ((widget.config as Record<string, unknown>).items as TodoItem[] | undefined) ?? [];
-            const pendingItems = items.filter((item) => !item.completed);
-            const title = ((widget.config as Record<string, unknown>).title as string) || 'Todo List';
-
-            if (pendingItems.length === 0) return null;
-
-            return (
-              <div key={widget.id} className="mb-4 last:mb-0">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  {title}
-                </h3>
-                <ul className="flex flex-col gap-1">
-                  {pendingItems.map((item) => {
+          ) : visibleLists.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-10 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0]/70">
+                <FiSearch size={18} />
+              </div>
+              <p className="text-sm font-medium text-[#DCE4EC]">
+                {searchQuery.trim()
+                  ? 'Sin tareas que coincidan con la búsqueda'
+                  : 'No hay tareas pendientes en esta lista'}
+              </p>
+              <p className="max-w-[22rem] text-xs text-[#8B9BB0]">
+                {searchQuery.trim()
+                  ? 'Prueba con otro texto o cambia el filtro de lista.'
+                  : 'Selecciona otra lista o agrega una tarea pendiente.'}
+              </p>
+            </div>
+          ) : (
+            visibleLists.map((list) => (
+              <div key={list.key} className="mb-4 last:mb-0">
+                {(selectedListKey === 'all' || lists.length > 1) && (
+                  <div className="mb-2 flex items-center justify-between">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B9BB0]">
+                      {list.name}
+                    </h3>
+                    <span className="rounded bg-[#1C2436] px-1.5 py-0.5 text-[10px] font-medium text-[#8B9BB0] tabular-nums">
+                      {list.items.length}
+                    </span>
+                  </div>
+                )}
+                <ul className="flex flex-col gap-1.5">
+                  {list.items.map((item) => {
                     const est = formatEstimatedTime(item.estimatedTime, item.estimatedTimeUnit);
                     return (
                       <li key={item.id}>
                         <button
                           type="button"
-                          onClick={() => handleSelect(item, widget.id)}
-                          className="flex w-full items-center gap-2 rounded border border-gray-700 bg-gray-900 p-2.5 text-left transition-colors hover:border-gray-500 hover:bg-gray-800"
+                          onClick={() => handleSelect(item, list.widgetId)}
+                          className="flex w-full items-center gap-2.5 rounded-lg border border-[#232B3B] bg-[#1C2436] px-3 py-2 text-left transition-colors hover:border-[#FFC20D]/40 hover:bg-[#1C2436]/80 cursor-pointer"
                         >
-                          <FiClock size={14} className="shrink-0 text-gray-500" />
-                          <span className="min-w-0 flex-1 truncate text-sm text-gray-200">
+                          <FiClock size={14} className="shrink-0 text-[#8B9BB0]" />
+                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#DCE4EC]">
                             {item.text}
                           </span>
                           {est && (
-                            <span className="shrink-0 rounded bg-gray-700 px-1.5 py-0.5 text-[10px] text-gray-400">
+                            <span className="shrink-0 rounded border border-[#232B3B] bg-[#141A26] px-1.5 py-0.5 font-mono text-[10px] text-[#8B9BB0]">
                               {est}
                             </span>
                           )}
@@ -134,10 +314,11 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
                   })}
                 </ul>
               </div>
-            );
-          })}
+            ))
+          )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,6 +1,5 @@
 import { useCallback, useState, useRef, useEffect, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { OPEN_TABLE_EVENT } from './widgets/data-table/DataTableWidget';
 import { OPEN_CALENDAR_EVENT } from './widgets/calendar/open-calendar';
 import { FloatingSidebar } from './components/FloatingSidebar';
 import { TrashWindow } from './components/TrashWindow';
@@ -8,7 +7,7 @@ import { TaskPickerModal } from './components/TaskPickerModal';
 import { SettingsModal } from './components/SettingsModal';
 import { CommandPalette } from './components/CommandPalette';
 import { ToastHost } from './components/ToastHost';
-import { useCalendarReminders } from './hooks/useCalendarReminders';
+import { useEventReminders } from './hooks/useEventReminders';
 import {
   VscChromeMinimize,
   VscChromeMaximize,
@@ -18,8 +17,10 @@ import {
 import {
   DashboardView,
   CalendarView,
-  TableView,
   InsightsView,
+  ZenView,
+  HabitsView,
+  NotesView,
   getView,
   type ViewId,
 } from './views';
@@ -30,14 +31,18 @@ const ACTIVE_VIEW_KEY = 'dashlet-active-view';
 const VIEW_INDEX: Record<ViewId, number> = {
   dashboard: 0,
   widgets: 0,
-  calendar: 1,
-  table: 2,
-  stats: 3,
+  zen: 1,
+  habits: 2,
+  notes: 3,
+  calendar: 4,
+  stats: 5,
 };
 
 function readStoredView(): ViewId {
   const stored = localStorage.getItem(ACTIVE_VIEW_KEY);
-  if (stored === 'widgets' || !stored) return 'dashboard';
+  if (stored === 'widgets' || (stored as string) === 'table' || !stored) {
+    return 'dashboard';
+  }
   return getView(stored as ViewId) ? (stored as ViewId) : 'dashboard';
 }
 
@@ -46,7 +51,7 @@ interface DashboardProps {
 }
 
 function Dashboard({ initialOpenSettings = false }: DashboardProps) {
-  useCalendarReminders();
+  useEventReminders();
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -146,16 +151,11 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
   }, []);
 
   useEffect(() => {
-    const onOpenTable = () => {
-      handleSelectView('table');
-    };
     const onOpenCalendar = () => {
       handleSelectView('calendar');
     };
-    window.addEventListener(OPEN_TABLE_EVENT, onOpenTable);
     window.addEventListener(OPEN_CALENDAR_EVENT, onOpenCalendar);
     return () => {
-      window.removeEventListener(OPEN_TABLE_EVENT, onOpenTable);
       window.removeEventListener(OPEN_CALENDAR_EVENT, onOpenCalendar);
     };
   }, [handleSelectView]);
@@ -179,7 +179,7 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       return (
         <DashboardView
           onOpenCalendar={() => handleSelectView('calendar')}
-          onOpenTable={() => handleSelectView('table')}
+          onSelectView={handleSelectView}
         />
       );
     }
@@ -188,8 +188,36 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       <div className="flex-1 min-h-0 h-full w-full overflow-hidden bg-[#0D111A]">
         {viewId === 'calendar' ? (
           <CalendarView onClose={() => handleSelectView('dashboard')} />
-        ) : viewId === 'table' ? (
-          <TableView onClose={() => handleSelectView('dashboard')} />
+        ) : viewId === 'zen' ? (
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-p2/20 border-t-p2" />
+              </div>
+            }
+          >
+            <ZenView />
+          </Suspense>
+        ) : viewId === 'habits' ? (
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-p2/20 border-t-p2" />
+              </div>
+            }
+          >
+            <HabitsView />
+          </Suspense>
+        ) : viewId === 'notes' ? (
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-p2/20 border-t-p2" />
+              </div>
+            }
+          >
+            <NotesView />
+          </Suspense>
         ) : (
           <Suspense
             fallback={
@@ -254,13 +282,16 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       {/* Vistas persistentes en el DOM con desplazamiento para la cápsula flotante */}
       <main className="flex flex-1 flex-col min-w-0 h-full overflow-hidden relative pl-24">
         <div className="relative h-full w-full overflow-hidden">
-          {(['dashboard', 'calendar', 'table', 'stats'] as const).map((viewId) => {
+          {(['dashboard', 'zen', 'habits', 'notes', 'calendar', 'stats'] as const).map((viewId) => {
             const isActive =
               activeView === viewId || (activeView === 'widgets' && viewId === 'dashboard');
             const isExiting =
               exitingView === viewId || (exitingView === 'widgets' && viewId === 'dashboard');
 
             if (!isActive && !isExiting) {
+              if (viewId === 'zen' || viewId === 'habits' || viewId === 'notes' || viewId === 'stats') {
+                return null;
+              }
               return (
                 <div
                   key={viewId}

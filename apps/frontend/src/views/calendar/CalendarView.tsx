@@ -28,7 +28,11 @@ import * as tagsApi from '../../api/tags';
 import * as widgetsApi from '../../api/widgets';
 import { PENDING_CALENDAR_DATE_KEY } from '../../widgets/calendar/open-calendar';
 import { widgetBus } from '../../widgets/widget-bus';
-import { requestReminderPermissionIfNeeded } from '../../hooks/useCalendarReminders';
+import {
+  REMINDER_OPTIONS,
+  formatReminderTooltip,
+  requestReminderPermissionIfNeeded,
+} from '../../hooks/useEventReminders';
 import { useTodayKey } from '../../hooks/useTodayKey';
 import {
   estimatedMinutesOf,
@@ -41,7 +45,6 @@ import {
   DEFAULT_DURATION_MIN,
   MONTH_TABS_AFTER,
   MONTH_TABS_BEFORE,
-  REMINDER_PRESETS,
   tagColorHex,
 } from '@widget-master/shared';
 import {
@@ -1463,14 +1466,10 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                   >
                                     {e.title}
                                   </span>
-                                  {e.reminderMinBefore != null && (
+                                  {e.reminderMinBefore != null && !e.completed && (
                                     <span
-                                      title={
-                                        e.reminderMinBefore === 0
-                                          ? 'Alerta al iniciar'
-                                          : `Alerta ${e.reminderMinBefore}m antes`
-                                      }
-                                      className="shrink-0 text-[#FFC20D]"
+                                      title={formatReminderTooltip(e.reminderMinBefore)}
+                                      className="shrink-0 text-[#8B9BB0]"
                                     >
                                       <FiBell size={11} />
                                     </span>
@@ -1699,8 +1698,13 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
-                                  {ev.reminderMinBefore != null && (
-                                    <FiBell size={9} className="text-[#FFC20D]" />
+                                  {ev.reminderMinBefore != null && !ev.completed && (
+                                    <span
+                                      title={formatReminderTooltip(ev.reminderMinBefore)}
+                                      className="text-[#8B9BB0]"
+                                    >
+                                      <FiBell size={11} />
+                                    </span>
                                   )}
                                   <button
                                     type="button"
@@ -1851,7 +1855,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
               }}
               className="flex flex-col gap-3 p-4"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-[#232B3B] bg-[#0D111A]/60 px-3 py-2 text-xs">
+              <div className="flex flex-col gap-2 rounded-lg border border-[#232B3B] bg-[#0D111A]/60 px-3 py-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[#8B9BB0]">{formatDayLabel(editor.date)}</span>
                   <div className="flex items-center gap-1.5">
@@ -1862,7 +1866,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                       id="event-start-min"
                       value={editor.startMin}
                       onChange={(e) => setEditor({ ...editor, startMin: Number(e.target.value) })}
-                      className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs tabular-nums text-[#DCE4EC] focus:outline-none focus:ring-1 focus:ring-[#FFC20D]"
+                      className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs tabular-nums text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
                     >
                       {editorStartOptions.map((startMin) => (
                         <option key={startMin} value={startMin}>
@@ -1873,13 +1877,13 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-1.5">
+                <div className="flex items-center justify-between gap-2 border-t border-[#232B3B]/60 pt-2">
                   <label
                     htmlFor="event-reminder-select"
                     className="flex items-center gap-1 text-[#8B9BB0]"
                   >
                     <FiBell size={11} className="text-[#FFC20D]" />
-                    <span>Alerta</span>
+                    <span>Recordatorio</span>
                   </label>
                   <select
                     id="event-reminder-select"
@@ -1889,12 +1893,11 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                       if (val !== null) requestReminderPermissionIfNeeded();
                       setEditor({ ...editor, reminderMinBefore: val });
                     }}
-                    className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs text-[#DCE4EC] focus:outline-none focus:ring-1 focus:ring-[#FFC20D]"
+                    className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
                   >
-                    <option value="">Sin alerta</option>
-                    {REMINDER_PRESETS.map((preset) => (
-                      <option key={preset} value={preset}>
-                        {preset === 0 ? 'Al iniciar' : `${preset}m`}
+                    {REMINDER_OPTIONS.map((opt) => (
+                      <option key={String(opt.value)} value={opt.value ?? ''}>
+                        {opt.label}
                       </option>
                     ))}
                   </select>

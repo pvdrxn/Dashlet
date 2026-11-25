@@ -1,5 +1,5 @@
-const INLINE_TOKEN_RE =
-  /(`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|==[^=\n]+==|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*)/g;
+const INLINE_TOKEN_SOURCE =
+  '(`[^`\\n]+`|\\[[^\\]\\n]+\\]\\(https?:\\/\\/[^\\s)]+\\)|==[^=\\n]+==|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|\\*[^*\\n]+\\*)';
 
 export function escapeHtml(text: string): string {
   return text
@@ -17,9 +17,9 @@ export function renderInlineHtml(text: string): string {
   let out = '';
   let lastIndex = 0;
 
-  INLINE_TOKEN_RE.lastIndex = 0;
+  const tokenRe = new RegExp(INLINE_TOKEN_SOURCE, 'g');
   let match: RegExpExecArray | null;
-  while ((match = INLINE_TOKEN_RE.exec(text)) !== null) {
+  while ((match = tokenRe.exec(text)) !== null) {
     if (match.index > lastIndex) {
       out += escapeHtml(text.slice(lastIndex, match.index));
     }

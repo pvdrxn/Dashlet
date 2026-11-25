@@ -11,11 +11,17 @@ import {
   FiTrash2,
   FiX,
   FiCalendar,
+  FiBell,
 } from 'react-icons/fi';
 import { DEFAULT_DURATION_MIN, tagColorHex } from '@widget-master/shared';
 import type { CalendarEventDto, TagDto } from '@widget-master/shared';
 import * as api from '../../api/calendar';
 import * as tagsApi from '../../api/tags';
+import {
+  REMINDER_OPTIONS,
+  formatReminderTooltip,
+  requestReminderPermissionIfNeeded,
+} from '../../hooks/useEventReminders';
 import { useTodayKey } from '../../hooks/useTodayKey';
 import { widgetBus } from '../widget-bus';
 import {
@@ -65,6 +71,7 @@ type Draft = {
   title: string;
   tagId: string | null;
   startMin: number;
+  reminderMinBefore: number | null;
 };
 
 type Editor = ({ mode: 'create' } & Draft) | ({ mode: 'edit'; id: string } & Draft) | null;
@@ -333,10 +340,18 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
       title: '',
       tagId: selectedTagId && tagById.has(selectedTagId) ? selectedTagId : null,
       startMin: defaultStartMin(selectedDate),
+      reminderMinBefore: null,
     });
 
   const startEdit = (e: CalendarEventDto) =>
-    setEditor({ mode: 'edit', id: e.id, title: e.title, tagId: e.tagId, startMin: e.startMin });
+    setEditor({
+      mode: 'edit',
+      id: e.id,
+      title: e.title,
+      tagId: e.tagId,
+      startMin: e.startMin,
+      reminderMinBefore: e.reminderMinBefore ?? null,
+    });
 
   // Enfoca el titulo al abrir el formulario o al pasar de un bloque a otro.
   const editorKey = editor ? (editor.mode === 'edit' ? editor.id : 'new') : '';
@@ -348,7 +363,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
     if (!editor) return;
     const title = editor.title.trim();
     const tagId = editor.tagId && tagById.has(editor.tagId) ? editor.tagId : null;
-    const { startMin } = editor;
+    const { startMin, reminderMinBefore } = editor;
     setEditor(null);
     if (!title) return;
 
@@ -356,10 +371,12 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
       const previous = events.find((e) => e.id === editor.id);
       // Optimista, como la vista: el cambio se ve al instante y la respuesta lo confirma.
       setEvents((prev) =>
-        prev.map((e) => (e.id === editor.id ? { ...e, title, tagId, startMin } : e)),
+        prev.map((e) =>
+          e.id === editor.id ? { ...e, title, tagId, startMin, reminderMinBefore } : e,
+        ),
       );
       api
-        .updateEvent(editor.id, { title, tagId, startMin })
+        .updateEvent(editor.id, { title, tagId, startMin, reminderMinBefore })
         .then((saved) => {
           setEvents((prev) => prev.map((e) => (e.id === saved.id ? saved : e)));
           if (saved.date === dateKey(new Date())) syncAgenda();
@@ -381,6 +398,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
       durationMin: DEFAULT_DURATION_MIN,
       title,
       tagId,
+      reminderMinBefore,
       completed: false,
       deletedAt: null,
       createdAt: new Date().toISOString(),
@@ -388,7 +406,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
     };
     setEvents((prev) => [...prev, draft]);
     api
-      .createEvent({ date, startMin, title, tagId })
+      .createEvent({ date, startMin, title, tagId, reminderMinBefore })
       .then((saved) => {
         setEvents((prev) => prev.map((e) => (e.id === draft.id ? saved : e)));
         if (date === dateKey(new Date())) syncAgenda();
@@ -794,6 +812,14 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     >
                       {formatHour(e.startMin)} · {durationLabel}
                     </span>
+                    {e.reminderMinBefore != null && !e.completed && (
+                      <span
+                        title={formatReminderTooltip(e.reminderMinBefore)}
+                        className="shrink-0 text-[#8B9BB0]"
+                      >
+                        <FiBell size={11} />
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -888,20 +914,46 @@ function EventModal({ editor, tags, titleRef, onChange, onSubmit, onCancel, widg
           }}
           className="flex flex-col gap-2.5 overflow-y-auto p-3 text-xs"
         >
-          <div className="flex items-center justify-between rounded bg-gray-900/60 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#232B3B] bg-[#0D111A]/60 px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
-              <label htmlFor="widget-event-start-min" className="text-gray-400">
+              <label htmlFor="widget-event-start-min" className="text-[#8B9BB0]">
                 {t('calendar.widget.startTime', 'Start time')}
               </label>
               <select
                 id="widget-event-start-min"
                 value={editor.startMin}
                 onChange={(e) => onChange({ ...editor, startMin: Number(e.target.value) })}
-                className="rounded bg-gray-700 px-2 py-0.5 text-xs tabular-nums text-white focus:outline-none focus:ring-1 focus:ring-p2"
+                className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs tabular-nums text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
               >
                 {hours.map((m) => (
                   <option key={m} value={m}>
                     {formatHour(m)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <label
+                htmlFor="widget-event-reminder"
+                className="flex items-center gap-1 text-[#8B9BB0]"
+              >
+                <FiBell size={11} className="text-[#FFC20D]" />
+                <span>Recordatorio</span>
+              </label>
+              <select
+                id="widget-event-reminder"
+                value={editor.reminderMinBefore ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? null : Number(e.target.value);
+                  if (val !== null) requestReminderPermissionIfNeeded();
+                  onChange({ ...editor, reminderMinBefore: val });
+                }}
+                className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
+              >
+                {REMINDER_OPTIONS.map((opt) => (
+                  <option key={String(opt.value)} value={opt.value ?? ''}>
+                    {opt.label}
                   </option>
                 ))}
               </select>

@@ -30,7 +30,7 @@ const ROW_GAP_PX = 16;
 const NUM_COLS = 4;
 
 /** Widgets que SIEMPRE tienen 2 columnas de ancho */
-const ALWAYS_2_COL_TYPES = ['data-table'];
+const ALWAYS_2_COL_TYPES: string[] = [];
 
 /** Widgets que OPCIONALMENTE tienen 2 columnas de ancho (conmutables con botón) */
 const OPTIONAL_2_COL_TYPES = ['todo-list', 'calendar', 'notes', 'diary', 'habit-tracker'];

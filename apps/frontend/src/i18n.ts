@@ -16,7 +16,7 @@ const STORAGE_KEY = 'dashlet_language';
 const resources = {
   en: {
     translation: {
-      widgets: { types: {"todo-list":"Todo List","pomodoro":"Timer","notes":"Notes","calculator":"Calculator","habit-tracker":"Habit Tracker","diary":"Diary","data-table":"Table","calendar":"Calendar"} },
+      widgets: { types: {"todo-list":"Todo List","pomodoro":"Timer","notes":"Notes","calculator":"Calculator","habit-tracker":"Habit Tracker","diary":"Diary","calendar":"Calendar"} },
       toolbar: {"addWidget":"Add widget","openTrash":"Open trash","userMenu":"User menu","account":"Account"},
       calendar: {
         backToWidgets: "Back to widgets",
@@ -276,7 +276,7 @@ const resources = {
   },
   es: {
     translation: {
-      widgets: { types: {"todo-list":"Lista de tareas","pomodoro":"Temporizador","notes":"Notas","calculator":"Calculadora","habit-tracker":"Hábitos","diary":"Diario","data-table":"Tabla","calendar":"Calendario"} },
+      widgets: { types: {"todo-list":"Lista de tareas","pomodoro":"Temporizador","notes":"Notas","calculator":"Calculadora","habit-tracker":"Hábitos","diary":"Diario","calendar":"Calendario"} },
       toolbar: {"addWidget":"Añadir widget","openTrash":"Abrir papelera","userMenu":"Menú de usuario","account":"Cuenta"},
       calendar: {
         backToWidgets: "Volver a widgets",
@@ -536,7 +536,7 @@ const resources = {
   },
   fr: {
     translation: {
-      widgets: { types: {"todo-list":"Liste de tâches","pomodoro":"Minuteur","notes":"Notes","calculator":"Calculatrice","habit-tracker":"Suivi d’habitudes","diary":"Journal","data-table":"Tableau","calendar":"Calendrier"} },
+      widgets: { types: {"todo-list":"Liste de tâches","pomodoro":"Minuteur","notes":"Notes","calculator":"Calculatrice","habit-tracker":"Suivi d’habitudes","diary":"Journal","calendar":"Calendrier"} },
       toolbar: {"addWidget":"Ajouter un widget","openTrash":"Ouvrir la corbeille","userMenu":"Menu utilisateur","account":"Compte"},
       calendar: {
         backToWidgets: "Retour aux widgets",
@@ -792,7 +792,7 @@ const resources = {
   },
   it: {
     translation: {
-      widgets: { types: {"todo-list":"Lista attività","pomodoro":"Timer","notes":"Note","calculator":"Calcolatrice","habit-tracker":"Abitudini","diary":"Diario","data-table":"Tabella","calendar":"Calendario"} },
+      widgets: { types: {"todo-list":"Lista attività","pomodoro":"Timer","notes":"Note","calculator":"Calcolatrice","habit-tracker":"Abitudini","diary":"Diario","calendar":"Calendario"} },
       toolbar: {"addWidget":"Aggiungi widget","openTrash":"Apri cestino","userMenu":"Menu utente","account":"Account"},
       calendar: {
         backToWidgets: "Torna ai widget",
@@ -1048,7 +1048,7 @@ const resources = {
   },
   ru: {
     translation: {
-      widgets: { types: {"todo-list":"Список задач","pomodoro":"Таймер","notes":"Заметки","calculator":"Калькулятор","habit-tracker":"Привычки","diary":"Дневник","data-table":"Таблица","calendar":"Календарь"} },
+      widgets: { types: {"todo-list":"Список задач","pomodoro":"Таймер","notes":"Заметки","calculator":"Калькулятор","habit-tracker":"Привычки","diary":"Дневник","calendar":"Календарь"} },
       toolbar: {"addWidget":"Добавить виджет","openTrash":"Открыть корзину","userMenu":"Меню пользователя","account":"Аккаунт"},
       calendar: {
         backToWidgets: "Назад к виджетам",

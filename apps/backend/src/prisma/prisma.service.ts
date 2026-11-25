@@ -84,12 +84,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         }
       }
 
-      // 5. Migrate data tables
-      await this.dataTable.updateMany({
-        where: { userId: { not: LOCAL_USER_ID } },
-        data: { userId: LOCAL_USER_ID },
-      });
-
       // 6. Ensure at least one active tab exists
       const activeTabsCount = await this.tab.count({
         where: { userId: LOCAL_USER_ID, deletedAt: null },

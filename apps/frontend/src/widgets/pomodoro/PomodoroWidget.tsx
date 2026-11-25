@@ -12,10 +12,6 @@ import {
   FiEdit,
   FiVolume2,
   FiVolumeX,
-  FiMaximize2,
-  FiMinimize2,
-  FiPlus,
-  FiFileText,
 } from 'react-icons/fi';
 import { WidgetInternalTabs } from '../../components/WidgetInternalTabs';
 import * as trashApi from '../../api/trash';
@@ -28,9 +24,6 @@ import {
   setAmbientVolume,
   type AmbientNoiseType,
 } from './ambient-noise';
-import { quickAddTodoFallback } from '../todo-list/todo-utils';
-import { appendToDailyNote } from '../../api/notes';
-import { dateKey } from '../../views/calendar/date-utils';
 import {
   TECHNIQUES,
   TECHNIQUE_KEYS,
@@ -52,10 +45,6 @@ interface PomodoroWidgetProps {
 const RING_RADIUS = 58;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const RING_SIZE = 140;
-
-const ZEN_RING_RADIUS = 112;
-const ZEN_RING_CIRCUMFERENCE = 2 * Math.PI * ZEN_RING_RADIUS;
-const ZEN_RING_SIZE = 260;
 
 export interface PomodoroTabItem {
   id: string;
@@ -115,18 +104,12 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
   const [alarmPos, setAlarmPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const [pendingTechnique, setPendingTechnique] = useState<Technique | null>(null);
 
-  // Sonido ambiental offline & Modo Zen
+  // Sonido ambiental offline
   const ambient = useSyncExternalStore(subscribeAmbientState, getAmbientState);
   const [soundOpen, setSoundOpen] = useState(false);
   const soundBtnRef = useRef<HTMLButtonElement>(null);
   const soundPopoverRef = useRef<HTMLDivElement>(null);
   const [soundPos, setSoundPos] = useState<{ top: number; left: number } | null>(null);
-
-  const [zenOpen, setZenOpen] = useState(false);
-  const [distractionText, setDistractionText] = useState('');
-  const [distractionTarget, setDistractionTarget] = useState<'task' | 'note'>('task');
-  const [distractionSaving, setDistractionSaving] = useState(false);
-  const [distractionSavedMsg, setDistractionSavedMsg] = useState<string | null>(null);
 
   const toggleRef = useRef<() => void>(() => {});
 
@@ -288,6 +271,35 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
     [rawTabs, activeTabId, config, onConfigChange, c, widgetId],
   );
 
+  const handleReorderTabs = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      const sourceTabs: PomodoroTabItem[] =
+        Array.isArray(config.tabs) && config.tabs.length === rawTabs.length
+          ? rawTabs.map((tab, i) => ({
+              ...((config.tabs as Record<string, unknown>[])[i] ?? {}),
+              ...tab,
+            }))
+          : [...rawTabs];
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= sourceTabs.length ||
+        toIndex >= sourceTabs.length
+      ) {
+        return;
+      }
+      const newTabs = [...sourceTabs];
+      const [moved] = newTabs.splice(fromIndex, 1);
+      newTabs.splice(toIndex, 0, moved);
+      onConfigChange({
+        ...config,
+        tabs: newTabs,
+      });
+    },
+    [rawTabs, config, onConfigChange],
+  );
+
   /*
    * El store vivo, para la centesima del stopwatch.
    */
@@ -327,7 +339,9 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
 
   useEffect(() => {
     const offSelect = widgetBus.on('task:select', (data) => {
-      if (data.targetWidgetId !== widgetId) return;
+      if (data.targetWidgetId !== widgetId && !(data.widgetId === 'zen' && !data.targetWidgetId)) {
+        return;
+      }
       const workMin = data.estimatedMinutes ?? configRef.current.workMinutes;
       updateCurrentTimer({
         linkedTaskId: data.taskId,
@@ -459,19 +473,6 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
     };
   }, [soundOpen]);
 
-  useEffect(() => {
-    if (!zenOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        setZenOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [zenOpen]);
-
   const handleOpenSound = useCallback(() => {
     if (!soundOpen && soundBtnRef.current) {
       const r = soundBtnRef.current.getBoundingClientRect();
@@ -485,28 +486,6 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
     setSoundOpen((v) => !v);
   }, [soundOpen]);
 
-  const handleCaptureDistraction = useCallback(async () => {
-    const clean = distractionText.trim();
-    if (!clean || distractionSaving) return;
-    setDistractionSaving(true);
-    try {
-      if (distractionTarget === 'task') {
-        await quickAddTodoFallback({ text: clean });
-        setDistractionSavedMsg('Guardado en To-Do');
-      } else {
-        const updated = await appendToDailyNote(dateKey(new Date()), clean);
-        widgetBus.emit('notes:changed', { filename: updated.filename });
-        setDistractionSavedMsg('Guardado en Nota de Hoy');
-      }
-      setDistractionText('');
-      setTimeout(() => setDistractionSavedMsg(null), 2200);
-    } catch {
-      setDistractionSavedMsg('No se pudo guardar');
-      setTimeout(() => setDistractionSavedMsg(null), 2200);
-    } finally {
-      setDistractionSaving(false);
-    }
-  }, [distractionText, distractionTarget, distractionSaving]);
   /*
    * El techo del stopwatch: el estimado de la tarea vinculada, que `task:select`
    * escribe en `workMinutes`. Solo cuenta si la tecnica es countup -- en un
@@ -573,6 +552,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
           onAddTab={handleAddTab}
           onRenameTab={handleRenameTab}
           onDeleteTab={handleDeleteTab}
+          onReorderTabs={handleReorderTabs}
           addLabel="Nuevo timer"
         />
         <button
@@ -704,6 +684,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
         onAddTab={handleAddTab}
         onRenameTab={handleRenameTab}
         onDeleteTab={handleDeleteTab}
+        onReorderTabs={handleReorderTabs}
         addLabel="Nuevo timer"
       />
       <div className="flex flex-1 flex-col items-center justify-center min-h-0">
@@ -841,16 +822,6 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
 
         <button
           type="button"
-          onClick={() => setZenOpen(true)}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C2436] text-[#8B9BB0] transition-colors hover:bg-[#232B3B] hover:text-[#FFC20D] cursor-pointer"
-          title="Modo Zen"
-          aria-label="Abrir Modo Zen"
-        >
-          <FiMaximize2 size={14} />
-        </button>
-
-        <button
-          type="button"
           onClick={goSettings}
           className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C2436] text-[#8B9BB0] transition-colors hover:bg-[#232B3B] hover:text-[#DCE4EC] cursor-pointer"
           title="Settings"
@@ -907,223 +878,6 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
               aria-label="Volumen de ruido ambiental"
               className="w-full cursor-pointer accent-[#FFC20D]"
             />
-          </div>,
-          document.body,
-        )}
-
-      {zenOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[var(--z-modal)] flex flex-col items-center justify-center bg-[#0D111A] p-6 select-none">
-            <button
-              type="button"
-              onClick={() => setZenOpen(false)}
-              className="absolute right-6 top-6 flex items-center gap-1.5 rounded-lg border border-[#232B3B] bg-[#141A26] px-3 py-1.5 text-xs font-medium text-[#8B9BB0] transition-colors hover:border-[#313D53] hover:text-[#DCE4EC] cursor-pointer"
-            >
-              <FiMinimize2 size={13} />
-              <span>Salir Zen · Esc</span>
-            </button>
-
-            <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-[#8B9BB0]">
-              {currentTab.name} · {isCountup ? 'STOPWATCH' : phase === 'break' ? 'BREAK' : 'FOCUS'}
-            </div>
-
-            {linkedTaskName && (
-              <div className="mb-4 max-w-md truncate text-center text-lg font-medium text-[#FFC20D]">
-                {linkedTaskName}
-              </div>
-            )}
-
-            <div className="relative my-3 flex items-center justify-center">
-              {isCountup ? (
-                <div className="flex h-[260px] w-[260px] flex-col items-center justify-center rounded-full border-4 border-[#232B3B]">
-                  <span className="text-4xl font-bold tracking-wide text-[#DCE4EC] tabular-nums">
-                    {formatStopwatch(showMs)}
-                  </span>
-                  {budget > 0 && (
-                    <span className="mt-2 text-sm tabular-nums text-[#8B9BB0]">
-                      / {formatTarget(budget)}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <svg width={ZEN_RING_SIZE} height={ZEN_RING_SIZE} className="-rotate-90">
-                    <circle
-                      cx={ZEN_RING_SIZE / 2}
-                      cy={ZEN_RING_SIZE / 2}
-                      r={ZEN_RING_RADIUS}
-                      fill="none"
-                      stroke="#232B3B"
-                      strokeWidth="7"
-                    />
-                    <circle
-                      cx={ZEN_RING_SIZE / 2}
-                      cy={ZEN_RING_SIZE / 2}
-                      r={ZEN_RING_RADIUS}
-                      fill="none"
-                      stroke={ringColor}
-                      strokeWidth="7"
-                      strokeDasharray={ZEN_RING_CIRCUMFERENCE}
-                      strokeDashoffset={
-                        ZEN_RING_CIRCUMFERENCE * (1 - Math.min(progress, 100) / 100)
-                      }
-                      strokeLinecap="round"
-                      className="transition-[stroke-dashoffset] duration-1000 ease-linear"
-                    />
-                  </svg>
-                  <span className="absolute text-5xl font-bold tracking-wide text-[#DCE4EC] tabular-nums">
-                    {formatTimeShort(remainingSeconds)}
-                  </span>
-                </>
-              )}
-            </div>
-
-            {!isCountup && (
-              <div className="mb-4 flex items-center gap-2">
-                {cycleDots.map((filled, i) => (
-                  <span
-                    key={i}
-                    className={`h-2 w-2 rounded-full transition-colors ${
-                      filled ? 'bg-[#FFC20D]' : 'bg-[#232B3B]'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-
-            <div className="flex items-center gap-4">
-              {linkedTaskId && (
-                <button
-                  type="button"
-                  onClick={unlinkTask}
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[#232B3B] bg-[#141A26] text-[#FFC20D] transition-colors hover:bg-[#1C2436] cursor-pointer"
-                  title={`Desvincular: ${linkedTaskName}`}
-                >
-                  <FiCheckSquare size={17} />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={reset}
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#232B3B] bg-[#141A26] text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
-                title="Reset"
-              >
-                <FiRotateCcw size={17} />
-              </button>
-
-              <button
-                type="button"
-                onClick={isRunning ? pause : start}
-                className="flex h-14 w-14 items-center justify-center rounded-full bg-[#FFC20D] text-[#0D111A] shadow-[0_0_24px_rgba(255,194,13,0.35)] transition-transform hover:bg-[#E6AD05] active:scale-95 cursor-pointer"
-                title={isRunning ? 'Pause' : 'Start'}
-              >
-                {isRunning ? <FiPause size={22} /> : <FiPlay size={22} className="ml-0.5" />}
-              </button>
-            </div>
-
-            {/* Controles de ruido ambiental inline */}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 rounded-xl border border-[#232B3B] bg-[#141A26] px-3.5 py-2">
-              <div className="flex items-center gap-1.5 text-xs text-[#8B9BB0]">
-                {ambient.type === 'off' ? (
-                  <FiVolumeX size={14} />
-                ) : (
-                  <FiVolume2 size={14} className="text-[#FFC20D]" />
-                )}
-              </div>
-              <div className="flex items-center gap-1 rounded-md border border-[#232B3B] bg-[#182030] p-0.5">
-                {(
-                  [
-                    { id: 'off', label: 'Off' },
-                    { id: 'brown', label: 'Marrón' },
-                    { id: 'pink', label: 'Rosa' },
-                  ] as { id: AmbientNoiseType; label: string }[]
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setAmbientNoise(opt.id)}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                      ambient.type === opt.id
-                        ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                        : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(ambient.volume * 100)}
-                onChange={(e) => setAmbientVolume(Number(e.target.value) / 100)}
-                aria-label="Volumen ambiental Modo Zen"
-                className="w-24 cursor-pointer accent-[#FFC20D]"
-              />
-            </div>
-
-            {/* Captura rápida: Anotar distracción */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleCaptureDistraction();
-              }}
-              className="mt-5 w-full max-w-md rounded-xl border border-[#232B3B] bg-[#141A26] p-2.5"
-            >
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={distractionText}
-                  onChange={(e) => setDistractionText(e.target.value)}
-                  placeholder="Anotar distracción sin perder el foco..."
-                  className="min-w-0 flex-1 bg-transparent px-1.5 text-xs text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none"
-                />
-                <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#232B3B] bg-[#182030] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setDistractionTarget('task')}
-                    className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                      distractionTarget === 'task'
-                        ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                        : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
-                    }`}
-                    title="Guardar como tarea"
-                  >
-                    <FiCheckSquare size={10} />
-                    <span>Tarea</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDistractionTarget('note')}
-                    className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                      distractionTarget === 'note'
-                        ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                        : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
-                    }`}
-                    title="Guardar en Nota de Hoy"
-                  >
-                    <FiFileText size={10} />
-                    <span>Nota</span>
-                  </button>
-                </div>
-                <button
-                  type="submit"
-                  disabled={!distractionText.trim() || distractionSaving}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FFC20D] text-[#0D111A] hover:bg-[#E6AD05] disabled:opacity-40 cursor-pointer"
-                  title="Guardar distracción"
-                  aria-label="Guardar distracción"
-                >
-                  <FiPlus size={14} />
-                </button>
-              </div>
-              {distractionSavedMsg && (
-                <p className="mt-1.5 px-1.5 text-[11px] font-medium text-[#FFC20D]">
-                  {distractionSavedMsg}
-                </p>
-              )}
-            </form>
           </div>,
           document.body,
         )}

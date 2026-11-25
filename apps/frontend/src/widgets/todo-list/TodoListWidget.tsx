@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  FiBell,
   FiCalendar,
   FiChevronDown,
   FiChevronRight,
@@ -29,6 +30,10 @@ import { linkedTaskIds } from '../pomodoro/timer';
 import * as calendarApi from '../../api/calendar';
 import * as tagsApi from '../../api/tags';
 import * as trashApi from '../../api/trash';
+import {
+  REMINDER_OPTIONS,
+  requestReminderPermissionIfNeeded,
+} from '../../hooks/useEventReminders';
 import {
   dateKey,
   formatHour,
@@ -670,6 +675,7 @@ export const TodoListWidget = memo(function TodoListWidget({
   const [scheduleDate, setScheduleDate] = useState(() => dateKey(new Date()));
   const [scheduleTime, setScheduleTime] = useState(() => formatHour(nextHalfHourMin()));
   const [scheduleTagId, setScheduleTagId] = useState<string | null>(null);
+  const [scheduleReminderMinBefore, setScheduleReminderMinBefore] = useState<number | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const schedulePopoverRef = useRef<HTMLDivElement>(null);
 
@@ -698,7 +704,7 @@ export const TodoListWidget = memo(function TodoListWidget({
     (item: TodoItem, anchorRect: DOMRect) => {
       const popW = 304;
       const tagSectionH = tags.length > 0 ? Math.min(148, (tags.length + 1) * 28 + 12) + 24 : 28;
-      const popH = 204 + tagSectionH;
+      const popH = 252 + tagSectionH;
       const left = Math.max(12, Math.min(window.innerWidth - popW - 12, anchorRect.right - popW));
       const spaceBelow = window.innerHeight - anchorRect.bottom;
       const top =
@@ -708,6 +714,7 @@ export const TodoListWidget = memo(function TodoListWidget({
       setScheduleDate(dateKey(new Date()));
       setScheduleTime(formatHour(nextHalfHourMin()));
       setScheduleTagId(null);
+      setScheduleReminderMinBefore(null);
       setScheduleTarget({ item, top, left });
     },
     [tags.length],
@@ -735,12 +742,17 @@ export const TodoListWidget = memo(function TodoListWidget({
     };
   }, [scheduleTarget]);
 
-  // Publicar tareas pendientes para CalendarView y escuchar captura rápida (CommandPalette / Zen Mode)
+  // Publicar tareas pendientes para CalendarView / ZenView y sincronizar pestañas
   useEffect(() => {
     widgetBus.emit('todo:sync', {
       items: extractPendingTodos({ tabs: rawTabs, items }),
     });
-  }, [rawTabs, items]);
+    widgetBus.emit('todo:tabs-sync', {
+      widgetId,
+      activeTabId,
+      tabs: rawTabs,
+    });
+  }, [rawTabs, items, activeTabId, widgetId]);
 
   useEffect(() => {
     const offQuickAdd = widgetBus.on('todo:quick-add', (data) => {
@@ -760,20 +772,89 @@ export const TodoListWidget = memo(function TodoListWidget({
       };
       const currentCfg = configRef.current;
       const tabsNow = rawTabsRef.current;
-      const tabIdNow = activeTabIdRef.current;
-      const nextItems = [...itemsRef.current, newItem];
+      const requestedTabId =
+        data.tabId && tabsNow.some((t) => t.id === data.tabId)
+          ? data.tabId
+          : activeTabIdRef.current;
+      const targetTab = tabsNow.find((t) => t.id === requestedTabId);
+      const nextTabItems = [...(targetTab?.items ?? itemsRef.current), newItem];
       const nextTabs = tabsNow.map((t) =>
-        t.id === tabIdNow ? { ...t, items: nextItems } : t,
+        t.id === requestedTabId ? { ...t, items: nextTabItems } : t,
       );
+      const activeItems =
+        requestedTabId === activeTabIdRef.current ? nextTabItems : itemsRef.current;
       onConfigChangeRef.current({
         ...currentCfg,
         tabs: nextTabs,
-        activeTabId: tabIdNow,
-        items: nextItems,
+        activeTabId: activeTabIdRef.current,
+        items: activeItems,
       });
     });
+
+    const offToggle = widgetBus.on('todo:toggle', ({ todoId }) => {
+      const currentCfg = configRef.current;
+      const tabsNow = rawTabsRef.current;
+      const ownerTab = tabsNow.find((t) => t.items.some((i) => i.id === todoId));
+      if (!ownerTab) return;
+
+      const target = ownerTab.items.find((i) => i.id === todoId);
+      if (!target) return;
+
+      const willComplete = !target.completed;
+      const now = Date.now();
+      const map = buildChildrenMap(ownerTab.items);
+
+      let completedIds: Set<string> | null = null;
+      if (willComplete) {
+        completedIds = new Set<string>();
+        const collect = (parentId: string) => {
+          for (const child of map.get(parentId) ?? []) {
+            if (completedIds!.has(child.id)) continue;
+            completedIds!.add(child.id);
+            collect(child.id);
+          }
+        };
+        collect(todoId);
+      }
+
+      let nextTabItems = ownerTab.items.map((i) => {
+        if (i.id === todoId) {
+          return willComplete
+            ? { ...i, completed: true, completedAt: now }
+            : { ...i, completed: false, completedAt: undefined };
+        }
+        if (willComplete && completedIds?.has(i.id)) {
+          return { ...i, completed: true, completedAt: now };
+        }
+        return i;
+      });
+
+      if (willComplete && target.parentId) {
+        const siblings = nextTabItems.filter((i) => i.parentId === target.parentId);
+        if (siblings.length > 0 && siblings.every((s) => s.completed)) {
+          nextTabItems = nextTabItems.map((i) =>
+            i.id === target.parentId ? { ...i, completed: true, completedAt: now } : i,
+          );
+        }
+      }
+
+      const nextTabs = tabsNow.map((t) =>
+        t.id === ownerTab.id ? { ...t, items: nextTabItems } : t,
+      );
+      const activeItems =
+        ownerTab.id === activeTabIdRef.current ? nextTabItems : itemsRef.current;
+
+      onConfigChangeRef.current({
+        ...currentCfg,
+        tabs: nextTabs,
+        activeTabId: activeTabIdRef.current,
+        items: activeItems,
+      });
+    });
+
     return () => {
       offQuickAdd();
+      offToggle();
     };
   }, []);
 
@@ -872,6 +953,28 @@ export const TodoListWidget = memo(function TodoListWidget({
       }
     },
     [rawTabs, activeTabId, config, onConfigChange, widgetId],
+  );
+
+  const handleReorderTabs = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= rawTabs.length ||
+        toIndex >= rawTabs.length
+      ) {
+        return;
+      }
+      const newTabs = [...rawTabs];
+      const [moved] = newTabs.splice(fromIndex, 1);
+      newTabs.splice(toIndex, 0, moved);
+      onConfigChange({
+        ...config,
+        tabs: newTabs,
+      });
+    },
+    [rawTabs, config, onConfigChange],
   );
 
   const activeItem = activeId ? items.find((i) => i.id === activeId) ?? null : null;
@@ -1060,6 +1163,7 @@ export const TodoListWidget = memo(function TodoListWidget({
         durationMin,
         title: targetItem.text,
         tagId: scheduleTagId,
+        reminderMinBefore: scheduleReminderMinBefore,
       });
       deleteNow(targetItem.id);
       widgetBus.emit('calendar:changed', { source: 'todo', date: scheduleDate });
@@ -1077,7 +1181,15 @@ export const TodoListWidget = memo(function TodoListWidget({
     } finally {
       setScheduling(false);
     }
-  }, [scheduleTarget, scheduling, scheduleDate, scheduleTime, scheduleTagId, deleteNow]);
+  }, [
+    scheduleTarget,
+    scheduling,
+    scheduleDate,
+    scheduleTime,
+    scheduleTagId,
+    scheduleReminderMinBefore,
+    deleteNow,
+  ]);
 
   const removeItem = useCallback(
     (id: string) => {
@@ -1336,6 +1448,7 @@ export const TodoListWidget = memo(function TodoListWidget({
         onAddTab={handleAddTab}
         onRenameTab={handleRenameTab}
         onDeleteTab={handleDeleteTab}
+        onReorderTabs={handleReorderTabs}
         addLabel="Nueva lista"
       />
 
@@ -1641,6 +1754,29 @@ export const TodoListWidget = memo(function TodoListWidget({
                   />
                 </label>
               </div>
+
+              <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+                <span className="flex items-center gap-1">
+                  <FiBell size={10} />
+                  Recordatorio
+                </span>
+                <select
+                  value={scheduleReminderMinBefore ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value === '' ? null : Number(e.target.value);
+                    if (val !== null) requestReminderPermissionIfNeeded();
+                    setScheduleReminderMinBefore(val);
+                  }}
+                  aria-label="Recordatorio del evento"
+                  className="w-full rounded border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] normal-case text-[#DCE4EC] outline-none [color-scheme:dark] focus:border-[#FFC20D] cursor-pointer"
+                >
+                  {REMINDER_OPTIONS.map((opt) => (
+                    <option key={String(opt.value)} value={opt.value ?? ''}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               <div className="flex flex-col gap-1">
                 <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">

@@ -1,7 +1,14 @@
 import * as api from '../../api/widgets';
 import { widgetBus } from '../widget-bus';
 import { setLiveConfig, clearLiveConfig } from '../live-config';
-import { normalizeConfig, playSound, sendNotification, type PomodoroConfig } from './shared';
+import {
+  TECHNIQUES,
+  normalizeConfig,
+  playSound,
+  sendNotification,
+  type PomodoroConfig,
+  type Technique,
+} from './shared';
 
 /*
  * El reloj del pomodoro, a nivel de modulo.
@@ -116,10 +123,17 @@ function syncWorker() {
   }
 }
 
+/** Duración de descanso correspondiente al ciclo actual (largo cada 4 ciclos). */
+function breakMinutesFor(cfg: PomodoroConfig): number {
+  return cfg.cycleCount > 0 && cfg.cycleCount % 4 === 0
+    ? cfg.longRestMinutes
+    : cfg.restMinutes;
+}
+
 /** Instante de pared al que se ancla `remainingSeconds`, o desde el que corre el stopwatch. */
 function anchorFor(cfg: PomodoroConfig): number {
   if (cfg.technique === 'countup') return Date.now() - cfg.elapsedMs;
-  const total = cfg.phase === 'break' ? cfg.restMinutes * 60 : cfg.workMinutes * 60;
+  const total = cfg.phase === 'break' ? breakMinutesFor(cfg) * 60 : cfg.workMinutes * 60;
   return Date.now() - (total - cfg.remainingSeconds) * 1000;
 }
 
@@ -131,7 +145,7 @@ function anchorFor(cfg: PomodoroConfig): number {
  * volverÃ­a por la otra.
  */
 function progress(cfg: PomodoroConfig, startTime: number) {
-  const total = cfg.phase === 'break' ? cfg.restMinutes * 60 : cfg.workMinutes * 60;
+  const total = cfg.phase === 'break' ? breakMinutesFor(cfg) * 60 : cfg.workMinutes * 60;
   const elapsed = Math.floor((Date.now() - startTime) / 1000);
   return { total, elapsed, remaining: Math.max(0, total - elapsed) };
 }
@@ -158,6 +172,7 @@ function differs(a: PomodoroConfig | null, b: PomodoroConfig): boolean {
     a.technique !== b.technique ||
     a.remainingSeconds !== b.remainingSeconds ||
     a.elapsedSeconds !== b.elapsedSeconds ||
+    a.elapsedMs !== b.elapsedMs ||
     a.cycleCount !== b.cycleCount ||
     a.workMinutes !== b.workMinutes ||
     a.restMinutes !== b.restMinutes ||
@@ -515,7 +530,7 @@ export function startConfig(cfg: PomodoroConfig): PomodoroConfig {
     return { ...cfg, state: 'running' };
   }
   const isBreak = cfg.phase === 'break' || cfg.state === 'break';
-  const totalSecs = isBreak ? cfg.restMinutes * 60 : cfg.workMinutes * 60;
+  const totalSecs = isBreak ? breakMinutesFor(cfg) * 60 : cfg.workMinutes * 60;
   // Reanudar sigue donde estaba; arrancar de cero carga la duracion de la fase.
   const remainingSeconds = cfg.state === 'paused' ? cfg.remainingSeconds : totalSecs;
   return {
@@ -524,6 +539,152 @@ export function startConfig(cfg: PomodoroConfig): PomodoroConfig {
     remainingSeconds,
     phase: isBreak ? 'break' : 'work',
   };
+}
+
+export function getPrimaryPomodoroId(): string | null {
+  for (const id of entries.keys()) {
+    return id;
+  }
+  return null;
+}
+
+export function resetPomodoro(widgetId: string): void {
+  const entry = entries.get(widgetId);
+  if (!entry) return;
+  const cfg = entry.cfg;
+  commit(entry, {
+    ...cfg,
+    state: 'idle',
+    phase: 'work',
+    remainingSeconds: cfg.workMinutes * 60,
+    elapsedMs: 0,
+    elapsedSeconds: 0,
+    cycleCount: 0,
+  });
+  entry.baselineMs = 0;
+  entry.startTime = anchorFor(entry.cfg);
+  syncWorker();
+}
+
+export function skipPomodoroPhase(widgetId: string): void {
+  const entry = entries.get(widgetId);
+  if (!entry) return;
+  const cfg = entry.cfg;
+
+  if (cfg.technique === 'countup') {
+    commit(entry, {
+      ...cfg,
+      state: 'idle',
+      elapsedMs: 0,
+      elapsedSeconds: 0,
+    });
+    entry.baselineMs = 0;
+    entry.startTime = anchorFor(entry.cfg);
+    syncWorker();
+    return;
+  }
+
+  if (cfg.phase === 'work') {
+    const cycleCount = cfg.cycleCount + 1;
+    const isLong = cycleCount % 4 === 0;
+    const rest = isLong ? cfg.longRestMinutes : cfg.restMinutes;
+    if (cfg.linkedTaskId) {
+      widgetBus.emit('timer:complete', { taskId: cfg.linkedTaskId });
+    }
+    commit(entry, {
+      ...cfg,
+      state: 'break',
+      phase: 'break',
+      remainingSeconds: rest * 60,
+      cycleCount,
+    });
+  } else {
+    commit(entry, {
+      ...cfg,
+      state: 'idle',
+      phase: 'work',
+      remainingSeconds: cfg.workMinutes * 60,
+    });
+  }
+  entry.startTime = anchorFor(entry.cfg);
+  syncWorker();
+}
+
+export function unlinkPomodoroTask(widgetId: string): void {
+  const entry = entries.get(widgetId);
+  if (!entry) return;
+  const cfg = entry.cfg;
+  const prevTaskId = cfg.linkedTaskId;
+  commit(entry, {
+    ...cfg,
+    linkedTaskId: undefined,
+    linkedTaskName: undefined,
+    state: 'idle',
+    phase: 'work',
+    remainingSeconds: cfg.workMinutes * 60,
+    elapsedMs: 0,
+    elapsedSeconds: 0,
+    cycleCount: 0,
+  });
+  entry.baselineMs = 0;
+  entry.startTime = anchorFor(entry.cfg);
+  if (prevTaskId) {
+    widgetBus.emit('timer:reset', { taskId: prevTaskId });
+  }
+  widgetBus.emit('task:deselect', {});
+  syncWorker();
+}
+
+export function selectPomodoroTechnique(widgetId: string, tech: Technique): void {
+  const entry = entries.get(widgetId);
+  if (!entry) return;
+  const cfg = entry.cfg;
+  const preset = TECHNIQUES[tech];
+  commit(entry, {
+    ...cfg,
+    technique: tech,
+    workMinutes: preset.workMinutes,
+    restMinutes: preset.restMinutes,
+    longRestMinutes: preset.longRestMinutes,
+    state: 'idle',
+    phase: 'work',
+    remainingSeconds: preset.workMinutes * 60,
+    elapsedMs: 0,
+    elapsedSeconds: 0,
+    cycleCount: 0,
+  });
+  entry.baselineMs = 0;
+  entry.startTime = anchorFor(entry.cfg);
+  syncWorker();
+}
+
+export function startFocusSession(
+  widgetId: string,
+  opts: { taskId: string; taskName: string; workMinutes?: number },
+): boolean {
+  const entry = entries.get(widgetId);
+  if (!entry) return false;
+  const workMin = Math.max(
+    1,
+    Math.min(180, Math.round(opts.workMinutes ?? entry.cfg.workMinutes ?? 25)),
+  );
+  const next: PomodoroConfig = {
+    ...entry.cfg,
+    technique: 'pomodoro',
+    workMinutes: workMin,
+    state: 'running',
+    phase: 'work',
+    remainingSeconds: workMin * 60,
+    elapsedMs: 0,
+    elapsedSeconds: 0,
+    linkedTaskId: opts.taskId,
+    linkedTaskName: opts.taskName,
+  };
+  entry.baselineMs = 0;
+  entry.startTime = anchorFor(next);
+  commit(entry, asConfig(next));
+  syncWorker();
+  return true;
 }
 
 /*

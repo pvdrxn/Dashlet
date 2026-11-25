@@ -3,7 +3,6 @@ import {
   FiSearch,
   FiGrid,
   FiCalendar,
-  FiTable,
   FiBarChart2,
   FiSettings,
   FiTrash2,
@@ -12,6 +11,9 @@ import {
   FiFileText,
   FiCornerDownLeft,
 } from 'react-icons/fi';
+import { LuFlame } from 'react-icons/lu';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { Yoga02Icon } from '@hugeicons/core-free-icons';
 import { DEFAULT_DURATION_MIN } from '@widget-master/shared';
 import type { ViewId } from '../views';
 import * as calendarApi from '../api/calendar';
@@ -80,6 +82,39 @@ export function CommandPalette({
         },
       },
       {
+        id: 'nav-zen',
+        label: 'Modo Zen',
+        subtitle: 'Enfoque y temporizador sin distracciones',
+        keywords: 'zen foco pomodoro tareas concentracion',
+        icon: <HugeiconsIcon icon={Yoga02Icon} size={15} strokeWidth={1.8} />,
+        run: () => {
+          onSelectView('zen');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-habits',
+        label: 'Hábitos',
+        subtitle: 'Constancia, rachas y planificación de hábitos',
+        keywords: 'habitos rachas constancia rutina frecuencia streak',
+        icon: <LuFlame size={15} />,
+        run: () => {
+          onSelectView('habits');
+          onClose();
+        },
+      },
+      {
+        id: 'nav-notes',
+        label: 'Notas',
+        subtitle: 'Notas locales y diario en Markdown',
+        keywords: 'notas markdown diario apuntes archivos locales',
+        icon: <FiFileText size={15} />,
+        run: () => {
+          onSelectView('notes');
+          onClose();
+        },
+      },
+      {
         id: 'nav-calendar',
         label: 'Calendario',
         subtitle: 'Abrir agenda diaria, semanal y mensual',
@@ -87,17 +122,6 @@ export function CommandPalette({
         icon: <FiCalendar size={15} />,
         run: () => {
           onSelectView('calendar');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-table',
-        label: 'Tablas',
-        subtitle: 'Ir a tablas dinámicas de datos',
-        keywords: 'tablas datos base grid',
-        icon: <FiTable size={15} />,
-        run: () => {
-          onSelectView('table');
           onClose();
         },
       },

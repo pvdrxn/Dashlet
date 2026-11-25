@@ -1,4 +1,5 @@
 import type { TrashItemType } from '@widget-master/shared';
+import type { HabitItem } from './habit-tracker/habit-streak-utils';
 
 type BusEvents = {
   'timer:start': { taskId: string; taskName: string; technique: string };
@@ -31,13 +32,15 @@ type BusEvents = {
    */
   'open-task-picker': { widgetId: string };
   'calendar:changed': {
-    source?: 'calendar-view' | 'calendar-widget' | 'todo' | 'command-palette';
+    source?: 'calendar-view' | 'calendar-widget' | 'todo' | 'command-palette' | 'habits';
     date?: string;
   };
   'todo:remove': { todoId: string };
+  'todo:toggle': { todoId: string };
   'tags:changed': { source?: 'calendar-view' | 'todo' };
   'todo:quick-add': {
     text: string;
+    tabId?: string;
     urgency?: 1 | 2 | 3;
     estimatedTime?: number;
     estimatedTimeUnit?: 'min' | 'hr';
@@ -53,7 +56,30 @@ type BusEvents = {
       tabName?: string;
     }[];
   };
+  'todo:tabs-sync': {
+    widgetId?: string;
+    activeTabId: string;
+    tabs: {
+      id: string;
+      name: string;
+      items: {
+        id: string;
+        text: string;
+        completed: boolean;
+        completedAt?: number;
+        urgency?: 1 | 2 | 3;
+        estimatedTime?: number;
+        estimatedTimeUnit?: 'min' | 'hr';
+        parentId?: string | null;
+      }[];
+    }[];
+  };
   'notes:changed': { filename?: string };
+  'habits:changed': {
+    widgetId?: string;
+    habits: HabitItem[];
+    source: 'habits-view' | 'dashboard';
+  };
   'trash:restored': { type: TrashItemType; widgetId?: string; filename?: string };
   'pomodoro:toggle': Record<string, never>;
   'toast:show': { title: string; body?: string; variant?: 'info' | 'reminder' | 'success' };

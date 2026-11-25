@@ -6,14 +6,14 @@ import {
   FiCheck,
   FiClock,
   FiEdit3,
-  FiCalendar,
   FiSearch,
   FiX,
   FiLink,
   FiList,
   FiCheckSquare,
-  FiCode,
   FiMinus,
+  FiChevronLeft,
+  FiChevronRight,
 } from 'react-icons/fi';
 import {
   fetchNotes,
@@ -21,10 +21,8 @@ import {
   createNote,
   updateNote,
   deleteNote,
-  getOrCreateDailyNote,
 } from '../../api/notes';
 import type { NoteFileDto } from '@widget-master/shared';
-import { dateKey } from '../../views/calendar/date-utils';
 import { widgetBus } from '../../widgets/widget-bus';
 import { FormatToolbarButton } from './FormatToolbarButton';
 import {
@@ -47,6 +45,7 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
   const [savingStatus, setSavingStatus] = useState<'saved' | 'saving' | 'idle'>('idle');
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeFormats, setActiveFormats] = useState<ActiveFormats>(EMPTY_ACTIVE_FORMATS);
 
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -161,38 +160,10 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
     }
   };
 
-  // Abrir o crear Nota de Hoy
-  const handleOpenDailyNote = async () => {
-    if (isDirtyRef.current && activeFilename) {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-      await updateNote(activeFilename, { content: contentDraft }).catch(() => {});
-      isDirtyRef.current = false;
-    }
-
-    try {
-      const todayStr = dateKey(new Date());
-      const daily = await getOrCreateDailyNote(todayStr);
-      isFirstSearchRef.current = true;
-      setSearchQuery('');
-      const list = await fetchNotes();
-      setNotes(list);
-      setActiveFilename(daily.filename);
-      setTitleDraft(daily.filename.replace(/\.(md|txt)$/i, ''));
-      setContentDraft(daily.content || '');
-      setSavingStatus('idle');
-    } catch {
-      // Manejo silencioso
-    }
-  };
-
   // Crear nueva nota
   const handleCreateNote = async () => {
     try {
-      const defaultTitle = `Nota ${new Date().toLocaleDateString('es-ES', {
-        month: 'short',
-        day: 'numeric',
-      })}`;
-      const newNote = await createNote({ title: defaultTitle, content: '' });
+      const newNote = await createNote({ title: 'Nueva nota', content: '' });
       isFirstSearchRef.current = true;
       setSearchQuery('');
       await loadNotesList(newNote.filename);
@@ -292,33 +263,34 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
       className={`flex h-full w-full rounded-lg border border-[#232B3B] bg-[#141A26] overflow-hidden shadow-sm ${className}`}
     >
       {/* Panel Izquierdo: Lista de Notas */}
-      <div className="flex w-56 sm:w-64 shrink-0 flex-col border-r border-[#232B3B] bg-[#0D111A]">
-        {/* Cabecera del panel lateral */}
-        <div className="flex h-11 items-center justify-between border-b border-[#232B3B] px-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#DCE4EC]">
-            <FiFileText className="text-[#FFC20D]" size={14} />
-            <span>Notas & Diario</span>
+      {!sidebarCollapsed && (
+        <div className="flex w-56 sm:w-64 shrink-0 flex-col border-r border-[#232B3B] bg-[#0D111A]">
+          {/* Cabecera del panel lateral */}
+          <div className="flex h-11 items-center justify-between border-b border-[#232B3B] px-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#DCE4EC] min-w-0">
+              <FiFileText className="text-[#FFC20D] shrink-0" size={14} />
+              <span className="truncate">Notas & Diario</span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleCreateNote}
+                title="Nueva nota"
+                className="flex h-6 w-6 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+              >
+                <FiPlus size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(true)}
+                title="Ocultar lista de notas"
+                aria-label="Ocultar lista de notas"
+                className="flex h-6 w-6 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#DCE4EC] hover:border-[#313D53] transition-colors cursor-pointer"
+              >
+                <FiChevronLeft size={13} />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => void handleOpenDailyNote()}
-              title="Abrir o crear Nota de Hoy"
-              className="flex h-6 items-center gap-1 rounded border border-[#232B3B] bg-[#1C2436] px-1.5 text-[10px] font-medium text-[#DCE4EC] hover:border-[#FFC20D]/40 hover:text-[#FFC20D] transition-colors cursor-pointer"
-            >
-              <FiCalendar size={11} className="text-[#FFC20D]" />
-              <span>Nota de Hoy</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleCreateNote}
-              title="Nueva nota"
-              className="flex h-6 w-6 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
-            >
-              <FiPlus size={13} />
-            </button>
-          </div>
-        </div>
 
         {/* Buscador instantáneo */}
         <div className="border-b border-[#232B3B] px-2.5 py-1.5 bg-[#0D111A]">
@@ -404,7 +376,8 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
             })
           )}
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Panel Derecho: Editor Activo */}
       <div className="flex flex-1 min-w-0 flex-col bg-[#141A26]">
@@ -413,6 +386,17 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
             {/* Header del editor con título editable y estado de guardado */}
             <div className="flex h-11 items-center justify-between border-b border-[#232B3B] px-4">
               <div className="flex items-center gap-2 flex-1 min-w-0 mr-2">
+                {sidebarCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setSidebarCollapsed(false)}
+                    title="Mostrar lista de notas"
+                    aria-label="Mostrar lista de notas"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                  >
+                    <FiChevronRight size={13} />
+                  </button>
+                )}
                 <FiEdit3 className="text-[#8B9BB0] shrink-0" size={13} />
                 <input
                   type="text"
@@ -568,14 +552,6 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                 &gt;
               </FormatToolbarButton>
               <FormatToolbarButton
-                label="Bloque de código"
-                syntax="```"
-                active={activeFormats.codeBlock}
-                onClick={() => editorRef.current?.toggleCodeBlock()}
-              >
-                <FiCode size={12} />
-              </FormatToolbarButton>
-              <FormatToolbarButton
                 label="Separador"
                 syntax="---"
                 onClick={() => editorRef.current?.insertDivider()}
@@ -596,7 +572,19 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
             </div>
           </>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center text-xs text-[#8B9BB0] p-6 text-center">
+          <div className="relative flex h-full flex-col items-center justify-center text-xs text-[#8B9BB0] p-6 text-center">
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(false)}
+                title="Mostrar lista de notas"
+                aria-label="Mostrar lista de notas"
+                className="absolute left-3 top-3 flex h-7 items-center gap-1 rounded border border-[#232B3B] bg-[#1C2436] px-2 text-[11px] font-medium text-[#DCE4EC] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+              >
+                <FiChevronRight size={13} />
+                <span>Notas</span>
+              </button>
+            )}
             <FiFileText size={28} className="text-[#8B9BB0]/30 mb-2" />
             <p>Selecciona una nota para editar o crea una nueva.</p>
           </div>

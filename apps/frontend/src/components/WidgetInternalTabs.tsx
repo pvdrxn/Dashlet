@@ -1,5 +1,15 @@
-import { useState, useRef, useEffect, type ReactNode } from 'react';
-import { FiPlus, FiX } from 'react-icons/fi';
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  type ReactNode,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
+import { FiPlus, FiX, FiChevronDown, FiCheck } from 'react-icons/fi';
+
+const INTERNAL_TAB_DRAG_MIME = 'application/x-dashlet-internal-tab';
 
 export interface WidgetTabItem {
   id: string;
@@ -13,6 +23,7 @@ export interface WidgetInternalTabsProps {
   onAddTab?: () => void;
   onRenameTab?: (id: string, newName: string) => void;
   onDeleteTab?: (id: string) => void;
+  onReorderTabs?: (fromIndex: number, toIndex: number) => void;
   maxTabs?: number;
   addLabel?: string;
   extraRight?: ReactNode;
@@ -26,6 +37,7 @@ export function WidgetInternalTabs({
   onAddTab,
   onRenameTab,
   onDeleteTab,
+  onReorderTabs,
   maxTabs,
   addLabel = 'Nueva pestaña',
   extraRight,
@@ -33,7 +45,14 @@ export function WidgetInternalTabs({
 }: WidgetInternalTabsProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [showAllTabsMenu, setShowAllTabsMenu] = useState(false);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
+
   const inputRef = useRef<HTMLInputElement>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
 
   useEffect(() => {
     if (editingId) {
@@ -42,13 +61,40 @@ export function WidgetInternalTabs({
     }
   }, [editingId]);
 
-  const handleStartRename = (id: string, currentName: string) => {
-    if (!onRenameTab) return;
-    setEditingId(id);
-    setEditingName(currentName);
-  };
+  useEffect(() => {
+    if (!showAllTabsMenu) return;
 
-  const handleCommitRename = () => {
+    const handleMouseDown = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setShowAllTabsMenu(false);
+      }
+    };
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setShowAllTabsMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('keydown', handleEscape, true);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('keydown', handleEscape, true);
+    };
+  }, [showAllTabsMenu]);
+
+  const handleStartRename = useCallback(
+    (id: string, currentName: string) => {
+      if (!onRenameTab) return;
+      setEditingId(id);
+      setEditingName(currentName);
+    },
+    [onRenameTab],
+  );
+
+  const handleCommitRename = useCallback(() => {
     if (editingId && onRenameTab) {
       const trimmed = editingName.trim();
       if (trimmed) {
@@ -56,9 +102,9 @@ export function WidgetInternalTabs({
       }
     }
     setEditingId(null);
-  };
+  }, [editingId, editingName, onRenameTab]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: ReactKeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       handleCommitRename();
@@ -67,75 +113,186 @@ export function WidgetInternalTabs({
     }
   };
 
+  const handleDragStart = (
+    e: DragEvent<HTMLDivElement>,
+    index: number,
+    tabName: string,
+  ) => {
+    if (!onReorderTabs || (e.target as HTMLElement).closest('button')) {
+      e.preventDefault();
+      return;
+    }
+    e.stopPropagation();
+    setDraggedIndex(index);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(INTERNAL_TAB_DRAG_MIME, String(index));
+    e.dataTransfer.setData('text/plain', tabName);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>, index: number) => {
+    if (draggedIndex === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dropTargetIndex !== index) {
+      setDropTargetIndex(index);
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>, index: number) => {
+    if (draggedIndex === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (draggedIndex !== index && onReorderTabs) {
+      onReorderTabs(draggedIndex, index);
+    }
+    setDraggedIndex(null);
+    setDropTargetIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedIndex(null);
+    setDropTargetIndex(null);
+  };
+
+  const handleSelectFromMenu = (tabId: string) => {
+    onSelectTab(tabId);
+    setShowAllTabsMenu(false);
+  };
+
   const canAdd = Boolean(onAddTab) && (maxTabs === undefined || tabs.length < maxTabs);
+  const isEditingActive = Boolean(activeTab && editingId === activeTab.id);
 
   return (
     <div
-      className={`-mx-2 px-2 flex items-center justify-between gap-1.5 border-b border-[#232B3B] pb-2 mb-3 select-none ${className}`}
+      className={`-mx-2 px-2 flex items-center justify-between gap-2 border-b border-[#232B3B] pb-2 mb-3 select-none ${className}`}
     >
-      <div className="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto py-1 px-1 scrollbar-none">
-        {tabs.map((tab) => {
-          const isActive = tab.id === activeTabId;
-          const isEditing = tab.id === editingId;
-
-          if (isEditing) {
-            return (
-              <div
-                key={tab.id}
-                className="flex items-center rounded border border-[#FFC20D]/60 bg-[#141A26] px-2 py-0.5 text-xs font-medium shrink-0"
+      {/* Solo la pestaña activa, en color p2 y sin fondo */}
+      <div className="flex flex-1 min-w-0 items-center py-0.5">
+        {activeTab &&
+          (isEditingActive ? (
+            <div className="relative inline-flex max-w-full items-center">
+              <span
+                aria-hidden="true"
+                className="invisible whitespace-pre py-0.5 pr-1 text-xs font-semibold min-w-[2ch] max-w-full overflow-hidden"
               >
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={editingName}
-                  onChange={(e) => setEditingName(e.target.value)}
-                  onBlur={handleCommitRename}
-                  onKeyDown={handleKeyDown}
-                  className="w-20 bg-transparent text-xs text-[#DCE4EC] outline-none"
-                  maxLength={18}
-                />
-              </div>
-            );
-          }
-
-          return (
-            <div
-              key={tab.id}
-              onClick={() => onSelectTab(tab.id)}
-              onDoubleClick={() => handleStartRename(tab.id, tab.name)}
+                {editingName || ' '}
+              </span>
+              <input
+                ref={inputRef}
+                type="text"
+                size={1}
+                value={editingName}
+                onChange={(e) => setEditingName(e.target.value)}
+                onBlur={handleCommitRename}
+                onKeyDown={handleKeyDown}
+                className="absolute inset-0 w-full min-w-0 border-b border-p2/60 bg-transparent py-0.5 text-xs font-semibold text-p2 outline-none"
+                maxLength={18}
+              />
+            </div>
+          ) : (
+            <span
+              onDoubleClick={() => handleStartRename(activeTab.id, activeTab.name)}
               title={
                 onRenameTab
-                  ? `${tab.name} (Doble clic para renombrar)`
-                  : tab.name
+                  ? `${activeTab.name} (Doble clic para renombrar)`
+                  : activeTab.name
               }
-              className={`group flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 border ${
-                isActive
-                  ? 'bg-[#FFC20D]/15 text-[#FFC20D] border-[#FFC20D]/30 font-semibold shadow-sm'
-                  : 'border-transparent text-[#8B9BB0] hover:text-[#DCE4EC] hover:bg-[#1C2436]'
-              }`}
+              className="min-w-0 truncate text-xs font-semibold text-p2 cursor-default"
             >
-              <span className="truncate max-w-[110px]">{tab.name}</span>
+              {activeTab.name}
+            </span>
+          ))}
+      </div>
 
-              {tabs.length > 1 && onDeleteTab && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteTab(tab.id);
-                  }}
-                  title={`Eliminar pestaña ${tab.name}`}
-                  className={`rounded p-0.5 transition-colors ${
-                    isActive
-                      ? 'text-[#FFC20D]/70 hover:bg-[#FFC20D]/30 hover:text-[#FFC20D]'
-                      : 'opacity-0 group-hover:opacity-100 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
-                  }`}
-                >
-                  <FiX size={11} />
-                </button>
-              )}
+      {/* Controles a la derecha: primero desplegable de lista, después botón agregar (+) */}
+      <div className="flex items-center gap-1 shrink-0">
+        <div ref={menuContainerRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setShowAllTabsMenu((prev) => !prev)}
+            title="Todas las pestañas"
+            aria-label="Todas las pestañas"
+            aria-expanded={showAllTabsMenu}
+            aria-haspopup="listbox"
+            className={`flex h-6 w-6 items-center justify-center rounded border transition-colors cursor-pointer ${
+              showAllTabsMenu
+                ? 'border-[#FFC20D]/40 bg-[#1C2436] text-p2'
+                : 'border-transparent bg-transparent text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+            }`}
+          >
+            <FiChevronDown
+              size={12}
+              className={`transition-transform duration-150 ${showAllTabsMenu ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {showAllTabsMenu && (
+            <div
+              role="listbox"
+              aria-label="Lista de pestañas"
+              className="absolute top-full right-0 mt-1 w-48 max-h-60 overflow-y-auto scrollbar-none rounded-lg border border-[#232B3B] bg-[#141A26] p-1 shadow-xl z-[var(--z-menu)]"
+            >
+              {tabs.map((tab, index) => {
+                const isActive = tab.id === activeTabId;
+                const isDragged = draggedIndex === index;
+                const isDropTarget =
+                  draggedIndex !== null && dropTargetIndex === index && draggedIndex !== index;
+                const dropBorderClass = isDropTarget
+                  ? draggedIndex > index
+                    ? 'border-t-2 !border-t-[#FFC20D]'
+                    : 'border-b-2 !border-b-[#FFC20D]'
+                  : '';
+
+                return (
+                  <div
+                    key={tab.id}
+                    role="option"
+                    aria-selected={isActive}
+                    draggable={Boolean(onReorderTabs)}
+                    onDragStart={(e) => handleDragStart(e, index, tab.name)}
+                    onDragOver={(e) => handleDragOver(e, index)}
+                    onDrop={(e) => handleDrop(e, index)}
+                    onDragEnd={handleDragEnd}
+                    onClick={() => handleSelectFromMenu(tab.id)}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setShowAllTabsMenu(false);
+                      handleStartRename(tab.id, tab.name);
+                    }}
+                    className={`group flex w-full items-center gap-1.5 rounded border border-transparent px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#FFC20D]/15 text-p2 font-medium'
+                        : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                    } ${isDragged ? 'opacity-40' : ''} ${dropBorderClass}`}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{tab.name}</span>
+                    {isActive && <FiCheck size={12} className="shrink-0 text-p2" />}
+                    {tabs.length > 1 && onDeleteTab && (
+                      <button
+                        type="button"
+                        draggable={false}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onDragStart={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteTab(tab.id);
+                        }}
+                        title={`Eliminar pestaña ${tab.name}`}
+                        aria-label={`Eliminar pestaña ${tab.name}`}
+                        className="rounded p-0.5 text-[#8B9BB0] opacity-0 group-hover:opacity-100 hover:bg-[#141A26] hover:text-danger transition-opacity cursor-pointer shrink-0"
+                      >
+                        <FiX size={11} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+          )}
+        </div>
 
         {canAdd && (
           <button
@@ -143,18 +300,18 @@ export function WidgetInternalTabs({
             onClick={onAddTab}
             title={addLabel}
             aria-label={addLabel}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-dashed border-[#313D53] text-[#8B9BB0] hover:border-[#FFC20D]/60 hover:text-[#FFC20D] hover:bg-[#FFC20D]/10 transition-colors cursor-pointer"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-dashed border-[#313D53] text-[#8B9BB0] hover:border-[#FFC20D]/60 hover:text-p2 hover:bg-[#FFC20D]/10 transition-colors cursor-pointer"
           >
             <FiPlus size={12} />
           </button>
         )}
-      </div>
 
-      {extraRight && (
-        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-          {extraRight}
-        </div>
-      )}
+        {extraRight && (
+          <div className="flex items-center gap-1.5 shrink-0 ml-0.5">
+            {extraRight}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

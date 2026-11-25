@@ -10,16 +10,14 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, rectSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-
-interface HabitItem {
-  id: string;
-  name: string;
-  completedDates: string[];
-  mode?: 'binary' | 'quantitative';
-  unit?: string;
-  targetValue?: number;
-  completions?: Record<string, number>;
-}
+import { widgetBus } from '../widget-bus';
+import {
+  type HabitItem,
+  computeHabitStreak,
+  formatHabitDate,
+  isHabitCompletedOnDate,
+  syncCompletedDatesForDate,
+} from './habit-streak-utils';
 
 interface HabitTrackerConfig {
   title?: string;
@@ -31,58 +29,11 @@ interface HabitTrackerWidgetProps {
   onConfigChange: (config: Record<string, unknown>) => void;
 }
 
-function formatDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function computeStreak(habit: HabitItem): number {
-  const today = formatDate(new Date());
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-
-  if (!isDayCompleted(habit, today) && !isDayCompleted(habit, formatDate(yesterday))) return 0;
-
-  let streak = 0;
-  const d = new Date();
-  while (true) {
-    if (isDayCompleted(habit, formatDate(d))) {
-      streak++;
-      d.setDate(d.getDate() - 1);
-    } else {
-      break;
-    }
-  }
-  return streak;
-}
-
 function genId(prefix = 'habit'): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-}
-
-function isDayCompleted(habit: HabitItem, date: string): boolean {
-  if (habit.mode === 'quantitative') {
-    const target = habit.targetValue ?? 1;
-    const value = habit.completions?.[date] ?? 0;
-    return value >= target;
-  }
-  return habit.completedDates.includes(date);
-}
-
-function syncCompletedDatesForDate(
-  habit: HabitItem,
-  date: string,
-  newCompletions: Record<string, number>,
-): string[] {
-  const completed = (newCompletions[date] ?? 0) >= (habit.targetValue ?? 1);
-  return completed
-    ? [...new Set([...habit.completedDates, date])]
-    : habit.completedDates.filter((d) => d !== date);
 }
 
 function ensureUniqueIds(habits: HabitItem[]): HabitItem[] {
@@ -93,13 +44,10 @@ function ensureUniqueIds(habits: HabitItem[]): HabitItem[] {
     if (!habit || !habit.id || seen.has(habit.id)) {
       hasDuplicates = true;
       return {
+        ...habit,
         id: genId('habit'),
         name: habit?.name ?? '',
         completedDates: Array.isArray(habit?.completedDates) ? habit.completedDates : [],
-        mode: habit?.mode,
-        unit: habit?.unit,
-        targetValue: habit?.targetValue,
-        completions: habit?.completions,
       };
     }
     seen.add(habit.id);
@@ -125,7 +73,7 @@ function getMonthGrid(): { date: string; day: number; empty: boolean }[][] {
   }
 
   for (let d = 1; d <= daysInMonth; d++) {
-    cells.push({ date: formatDate(new Date(year, month, d)), day: d, empty: false });
+    cells.push({ date: formatHabitDate(new Date(year, month, d)), day: d, empty: false });
   }
 
   const rows: { date: string; day: number; empty: boolean }[][] = [];
@@ -167,12 +115,9 @@ const SortableHabit = memo(function SortableHabit({
   useEffect(() => {
     if (editing && editInputRef.current) editInputRef.current.focus();
   }, [editing]);
-  const today = useMemo(() => formatDate(new Date()), []);
-  const isCompletedToday = isDayCompleted(habit, today);
-  const streak = useMemo(
-    () => computeStreak(habit),
-    [habit.completedDates, habit.completions, habit.mode, habit.targetValue],
-  );
+  const today = useMemo(() => formatHabitDate(new Date()), []);
+  const isCompletedToday = isHabitCompletedOnDate(habit, today);
+  const { streak } = useMemo(() => computeHabitStreak(habit), [habit]);
   const monthGrid = MONTH_GRID;
 
   return (
@@ -214,28 +159,39 @@ const SortableHabit = memo(function SortableHabit({
         )}
         <div className="flex-1 flex items-center gap-2 min-w-0 overflow-hidden">
           {editing ? (
-            <input
-              ref={editInputRef}
-              value={editText}
-              spellCheck={false}
-              onChange={(e) => setEditText(e.target.value)}
-              onBlur={() => {
-                editHabit(habit.id, editText);
-                setEditing(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+            <div className="relative inline-flex min-w-0 max-w-full items-center">
+              <span
+                aria-hidden="true"
+                className="invisible whitespace-pre px-1 py-0.5 pr-1.5 text-sm min-w-[2ch] max-w-full overflow-hidden"
+              >
+                {editText || ' '}
+              </span>
+              <input
+                ref={editInputRef}
+                type="text"
+                size={1}
+                value={editText}
+                spellCheck={false}
+                onPointerDown={(e) => e.stopPropagation()}
+                onChange={(e) => setEditText(e.target.value)}
+                onBlur={() => {
                   editHabit(habit.id, editText);
                   setEditing(false);
-                }
-                if (e.key === 'Escape') {
-                  setEditText(habit.name);
-                  setEditing(false);
-                }
-              }}
-              className="flex-1 rounded-none border-0 border-b border-[#FFC20D] bg-transparent px-1 py-0.5 text-sm text-[#DCE4EC] outline-none min-w-0 truncate"
-              aria-label="Edit habit name"
-            />
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    editHabit(habit.id, editText);
+                    setEditing(false);
+                  }
+                  if (e.key === 'Escape') {
+                    setEditText(habit.name);
+                    setEditing(false);
+                  }
+                }}
+                className="absolute inset-0 w-full min-w-0 rounded-none border-0 border-b border-[#FFC20D] bg-transparent px-1 py-0.5 text-sm text-[#DCE4EC] outline-none"
+                aria-label="Edit habit name"
+              />
+            </div>
           ) : (
             <button
               type="button"
@@ -250,7 +206,7 @@ const SortableHabit = memo(function SortableHabit({
                   setEditing(true);
                 }
               }}
-              className="flex-1 text-sm text-[#DCE4EC] cursor-text truncate bg-transparent border-none p-0 text-left"
+              className="min-w-0 max-w-full text-sm text-[#DCE4EC] cursor-text truncate bg-transparent border-none p-0 text-left"
             >
               {habit.name}
             </button>
@@ -302,7 +258,7 @@ const SortableHabit = memo(function SortableHabit({
               if (cell.empty) {
                 return <div key={`e${rowIndex}${cell.day}`} className="h-5 flex-1 min-w-0 max-w-5" />;
               }
-              const completed = isDayCompleted(habit, cell.date);
+              const completed = isHabitCompletedOnDate(habit, cell.date);
               return (
                 <button
                   type="button"
@@ -355,6 +311,14 @@ export const HabitTrackerWidget = memo(function HabitTrackerWidget({
     }
   }, [habits, rawHabits, config, onConfigChange]);
 
+  const commitHabits = useCallback(
+    (nextHabits: HabitItem[]) => {
+      onConfigChange({ ...config, habits: nextHabits });
+      widgetBus.emit('habits:changed', { habits: nextHabits, source: 'dashboard' });
+    },
+    [config, onConfigChange],
+  );
+
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const addHabit = useCallback(() => {
@@ -370,21 +334,17 @@ export const HabitTrackerWidget = memo(function HabitTrackerWidget({
       newHabit.targetValue = newTarget >= 1 ? newTarget : 1;
       newHabit.completions = {};
     }
-    onConfigChange({
-      ...config,
-      habits: [...habits, newHabit],
-    });
+    commitHabits([...habits, newHabit]);
     setNewName('');
     setNewUnit('');
     setNewTarget(1);
-  }, [newName, newMode, newUnit, newTarget, config, habits, onConfigChange]);
+  }, [newName, newMode, newUnit, newTarget, habits, commitHabits]);
 
   const toggleToday = useCallback(
     (id: string) => {
-      const today = formatDate(new Date());
-      onConfigChange({
-        ...config,
-        habits: habits.map((h) => {
+      const today = formatHabitDate(new Date());
+      commitHabits(
+        habits.map((h) => {
           if (h.id !== id) return h;
           if (h.mode === 'quantitative') {
             const target = h.targetValue ?? 1;
@@ -402,16 +362,15 @@ export const HabitTrackerWidget = memo(function HabitTrackerWidget({
               : [...h.completedDates, today],
           };
         }),
-      });
+      );
     },
-    [config, habits, onConfigChange],
+    [habits, commitHabits],
   );
 
   const toggleDate = useCallback(
     (id: string, date: string) => {
-      onConfigChange({
-        ...config,
-        habits: habits.map((h) => {
+      commitHabits(
+        habits.map((h) => {
           if (h.id !== id) return h;
           if (h.mode === 'quantitative') {
             const target = h.targetValue ?? 1;
@@ -429,45 +388,38 @@ export const HabitTrackerWidget = memo(function HabitTrackerWidget({
               : [...h.completedDates, date],
           };
         }),
-      });
+      );
     },
-    [config, habits, onConfigChange],
+    [habits, commitHabits],
   );
 
   const logValue = useCallback(
     (id: string, date: string, value: number) => {
-      onConfigChange({
-        ...config,
-        habits: habits.map((h) => {
+      commitHabits(
+        habits.map((h) => {
           if (h.id !== id || h.mode !== 'quantitative') return h;
           const newCompletions = { ...h.completions, [date]: value };
           if (value === 0) delete newCompletions[date];
           const newCompletedDates = syncCompletedDatesForDate(h, date, newCompletions);
           return { ...h, completions: newCompletions, completedDates: newCompletedDates };
         }),
-      });
+      );
     },
-    [config, habits, onConfigChange],
+    [habits, commitHabits],
   );
 
   const editHabit = useCallback(
     (id: string, name: string) => {
-      onConfigChange({
-        ...config,
-        habits: habits.map((h) => (h.id === id ? { ...h, name } : h)),
-      });
+      commitHabits(habits.map((h) => (h.id === id ? { ...h, name } : h)));
     },
-    [config, habits, onConfigChange],
+    [habits, commitHabits],
   );
 
   const removeHabit = useCallback(
     (id: string) => {
-      onConfigChange({
-        ...config,
-        habits: habits.filter((h) => h.id !== id),
-      });
+      commitHabits(habits.filter((h) => h.id !== id));
     },
-    [config, habits, onConfigChange],
+    [habits, commitHabits],
   );
 
   const handleDragEnd = useCallback(
@@ -483,9 +435,9 @@ export const HabitTrackerWidget = memo(function HabitTrackerWidget({
       const [moved] = reordered.splice(oldIndex, 1);
       reordered.splice(newIndex, 0, moved);
 
-      onConfigChange({ ...config, habits: reordered });
+      commitHabits(reordered);
     },
-    [habits, config, onConfigChange],
+    [habits, commitHabits],
   );
 
   return (

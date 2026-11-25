@@ -165,20 +165,8 @@ export class NotesService {
     const filePath = this.resolveSafePath(filename);
 
     if (!fs.existsSync(filePath)) {
-      const template = [
-        `# ${date}`,
-        '',
-        '## Foco del día',
-        '- [ ] ',
-        '',
-        '## Notas',
-        '',
-        '## Cierre',
-        '',
-      ].join('\n');
-
       try {
-        fs.writeFileSync(filePath, template, { encoding: 'utf8', flag: 'wx' });
+        fs.writeFileSync(filePath, '', { encoding: 'utf8', flag: 'wx' });
       } catch (err: unknown) {
         if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST') {
           throw err;
@@ -186,7 +174,26 @@ export class NotesService {
       }
     }
 
-    const content = fs.readFileSync(filePath, 'utf8');
+    let content = fs.readFileSync(filePath, 'utf8');
+
+    // Si la nota diaria solo contiene la plantilla antigua predeterminada, limpiarla a hoja en blanco
+    const legacyTemplate = [
+      `# ${date}`,
+      '',
+      '## Foco del día',
+      '- [ ] ',
+      '',
+      '## Notas',
+      '',
+      '## Cierre',
+      '',
+    ].join('\n');
+
+    if (content.trim() === legacyTemplate.trim()) {
+      content = '';
+      fs.writeFileSync(filePath, '', 'utf8');
+    }
+
     const stats = fs.statSync(filePath);
 
     return {
@@ -198,9 +205,9 @@ export class NotesService {
   }
 
   createNote(dto: CreateNoteDto): NoteContentDto {
-    const rawTitle = (dto.title || 'untitled').trim();
+    const rawTitle = (dto.title || 'Nueva nota').trim();
     let sanitizedBase = rawTitle.replace(/[/\\?%*:|"<>]/g, '-').slice(0, 60).trim();
-    if (!sanitizedBase) sanitizedBase = 'untitled';
+    if (!sanitizedBase) sanitizedBase = 'Nueva nota';
 
     let targetFilename = `${sanitizedBase}.md`;
     let targetPath = path.join(this.notesDir, targetFilename);
@@ -212,7 +219,7 @@ export class NotesService {
       counter++;
     }
 
-    const content = dto.content !== undefined ? dto.content : `# ${rawTitle}\n\n`;
+    const content = dto.content !== undefined ? dto.content : '';
     fs.writeFileSync(targetPath, content, 'utf8');
 
     const stats = fs.statSync(targetPath);
