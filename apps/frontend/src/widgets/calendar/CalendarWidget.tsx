@@ -82,7 +82,7 @@ const MAX_DOTS = 3;
 const NEUTRAL_DOT = 'var(--color-gray-500)';
 
 const HEADER_BUTTON =
-  'flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer';
+  'flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer';
 
 function formatCompactDuration(minutes: number): string {
   const mins = minutes > 0 ? minutes : DEFAULT_DURATION_MIN;
@@ -481,7 +481,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
           >
             <FiChevronLeft size={14} />
           </button>
-          <h3 className="min-w-0 truncate px-0.5 text-xs font-semibold text-[#DCE4EC]" title={headerLabel}>
+          <h3 className="min-w-0 truncate px-0.5 text-xs font-semibold text-[#EDEDED]" title={headerLabel}>
             {headerLabel}
           </h3>
           <button
@@ -500,7 +500,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
           <button
             type="button"
             onClick={() => select(today)}
-            className="h-6 shrink-0 rounded px-1.5 text-[11px] font-medium text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+            className="h-6 shrink-0 rounded px-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
           >
             {t('calendar.today', 'Today')}
           </button>
@@ -513,8 +513,8 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                 title={t('calendar.filterCategory', 'Filtrar por categoría')}
                 className={`flex items-center gap-1.5 rounded border px-1.5 py-0.5 text-[11px] transition-colors cursor-pointer ${
                   selectedTagId && tagById.get(selectedTagId)
-                    ? 'border-[#313D53] bg-[#1C2436] text-[#DCE4EC] hover:border-[#FFC20D]/40'
-                    : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:border-[#313D53] hover:text-[#DCE4EC]'
+                    ? 'border-[#3B3B42] bg-[#242429] text-[#EDEDED] hover:border-[#FFC20D]/40'
+                    : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:border-[#3B3B42] hover:text-[#EDEDED]'
                 }`}
               >
                 {selectedTagId && tagById.get(selectedTagId) ? (
@@ -531,7 +531,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                         e.stopPropagation();
                         handleSetTag(null);
                       }}
-                      className="ml-0.5 rounded p-0.5 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] transition-colors"
+                      className="ml-0.5 rounded p-0.5 text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED] transition-colors"
                       title={t('calendar.clearFilter', 'Limpiar')}
                     >
                       <FiX size={10} />
@@ -539,14 +539,14 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                   </>
                 ) : (
                   <>
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#8B9BB0]/50 shrink-0" />
-                    <span className="hidden @sm:inline text-[#8B9BB0]">{t('calendar.allCategories', 'Todas')}</span>
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#A1A1AA]/50 shrink-0" />
+                    <span className="hidden @sm:inline text-[#A1A1AA]">{t('calendar.allCategories', 'Todas')}</span>
                   </>
                 )}
               </button>
 
               {tagMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 z-30 min-w-[140px] max-h-48 overflow-y-auto rounded-lg border border-[#232B3B] bg-[#141A26] p-1 shadow-2xl backdrop-blur-md">
+                <div className="absolute right-0 top-full mt-1.5 z-30 min-w-[140px] max-h-48 overflow-y-auto rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-1 shadow-2xl backdrop-blur-md">
                   <button
                     type="button"
                     onClick={() => {
@@ -554,10 +554,10 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                       setTagMenuOpen(false);
                     }}
                     className={`flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-left cursor-pointer transition-colors ${
-                      selectedTagId === null ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                      selectedTagId === null ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]'
                     }`}
                   >
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#8B9BB0]/50" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#A1A1AA]/50" />
                     <span>{t('calendar.allCategories', 'Todas')}</span>
                   </button>
                   {tags.map((t) => (
@@ -569,7 +569,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                         setTagMenuOpen(false);
                       }}
                       className={`flex w-full items-center gap-2 rounded px-2 py-1 text-xs text-left cursor-pointer transition-colors ${
-                        selectedTagId === t.id ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                        selectedTagId === t.id ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium' : 'text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]'
                       }`}
                     >
                       <span
@@ -602,7 +602,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
           <div className="flex shrink-0 flex-col @md:w-56 @lg:w-60">
             <div className="grid grid-cols-7 gap-0.5" aria-hidden="true">
               {weekdayInitials().map((w, i) => (
-                <span key={i} className="h-5 text-center text-[10px] font-medium leading-5 text-[#8B9BB0]">
+                <span key={i} className="h-5 text-center text-[10px] font-medium leading-5 text-[#A1A1AA]">
                   {w}
                 </span>
               ))}
@@ -626,23 +626,23 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     aria-current={isCurrent ? 'date' : undefined}
                     className={`relative flex h-[34px] flex-col items-center justify-start pt-1 gap-0.5 rounded transition-colors ${
                       isSelected
-                        ? 'bg-[#FFC20D]/20 ring-1 ring-[#FFC20D]/60 text-[#DCE4EC]'
+                        ? 'bg-[#FFC20D]/20 ring-1 ring-[#FFC20D]/60 text-[#EDEDED]'
                         : info && info.count > 0
-                          ? 'bg-[#1C2436] font-medium text-[#FFC20D] hover:bg-[#232B3B]'
+                          ? 'bg-[#242429] font-medium text-[#FFC20D] hover:bg-[#2E2E33]'
                           : cell.inMonth
-                            ? 'hover:bg-[#1C2436]'
-                            : 'hover:bg-[#1C2436]/40'
+                            ? 'hover:bg-[#242429]'
+                            : 'hover:bg-[#242429]/40'
                     }`}
                   >
                     <span
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] tabular-nums ${
                         isCurrent
-                          ? 'bg-[#FFC20D] font-semibold text-[#0D111A]'
+                          ? 'bg-[#FFC20D] font-semibold text-[#111112]'
                           : isSelected
-                            ? 'text-[#DCE4EC]'
+                            ? 'text-[#EDEDED]'
                             : cell.inMonth
-                              ? 'text-[#DCE4EC]'
-                              : 'text-[#313D53]'
+                              ? 'text-[#EDEDED]'
+                              : 'text-[#3B3B42]'
                       }`}
                     >
                       {dayNumber(cell.key)}
@@ -671,22 +671,22 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
         <section
           className={`flex min-h-0 min-w-0 flex-1 flex-col ${
             viewMode === 'month'
-              ? 'border-t border-[#232B3B] pt-2 @md:border-t-0 @md:border-l @md:pt-0 @md:pl-3'
+              ? 'border-t border-[#2E2E33] pt-2 @md:border-t-0 @md:border-l @md:pt-0 @md:pl-3'
               : ''
           }`}
         >
           <div className="mb-1 flex h-6 shrink-0 items-center gap-1.5">
             {viewMode === 'month' ? (
               <>
-                <span className="min-w-0 truncate text-xs font-medium text-[#DCE4EC]">
+                <span className="min-w-0 truncate text-xs font-medium text-[#EDEDED]">
                   {formatDayLabel(selectedDate)}
                 </span>
-                <span className="shrink-0 text-[11px] tabular-nums text-[#8B9BB0]">
+                <span className="shrink-0 text-[11px] tabular-nums text-[#A1A1AA]">
                   · {dayEvents.length}
                 </span>
               </>
             ) : (
-              <span className="shrink-0 text-[11px] tabular-nums text-[#8B9BB0]">
+              <span className="shrink-0 text-[11px] tabular-nums text-[#A1A1AA]">
                 {eventsLabel(dayEvents.length)}
               </span>
             )}
@@ -695,7 +695,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
               onClick={startCreate}
               aria-label={t('calendar.widget.addBlock', 'Add block')}
               title={t('calendar.widget.addBlock', 'Add block')}
-              className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#FFC20D] transition-colors hover:bg-[#232B3B] cursor-pointer"
+              className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#2E2E33] bg-[#242429] text-[#FFC20D] transition-colors hover:bg-[#2E2E33] cursor-pointer"
             >
               <FiPlus size={13} />
             </button>
@@ -751,7 +751,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
               return (
                 <div
                   key={e.id}
-                  className={`group flex items-center gap-2 rounded-md bg-[#182030]/60 px-2 py-1.5 text-xs transition-colors hover:bg-[#1C2436] ${
+                  className={`group flex items-center gap-2 rounded-md bg-[#242429]/60 px-2 py-1.5 text-xs transition-colors hover:bg-[#242429] ${
                     e.completed ? 'opacity-65' : ''
                   }`}
                 >
@@ -779,8 +779,8 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     }
                     className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
                       e.completed
-                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                        : 'border-[#313D53] hover:border-[#FFC20D]'
+                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                        : 'border-[#3B3B42] hover:border-[#FFC20D]'
                     }`}
                   >
                     {e.completed && <FiCheck size={9} strokeWidth={3} />}
@@ -795,19 +795,19 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     <span
                       className={`min-w-0 flex-1 truncate ${
                         e.completed
-                          ? 'line-through text-[#8B9BB0]'
+                          ? 'line-through text-[#A1A1AA]'
                           : past
-                            ? 'text-[#8B9BB0]/70'
-                            : 'text-[#DCE4EC]'
+                            ? 'text-[#A1A1AA]/70'
+                            : 'text-[#EDEDED]'
                       }`}
                     >
                       {e.title}
                     </span>
                     <span
-                      className={`shrink-0 text-[11px] tabular-nums ${
+                      className={`shrink-0 font-mono text-[11px] tracking-tighter tabular-nums ${
                         inProgress && !e.completed
                           ? 'font-medium text-[#FFC20D]'
-                          : 'text-[#8B9BB0]'
+                          : 'text-[#A1A1AA]'
                       }`}
                     >
                       {formatHour(e.startMin)} · {durationLabel}
@@ -815,7 +815,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     {e.reminderMinBefore != null && !e.completed && (
                       <span
                         title={formatReminderTooltip(e.reminderMinBefore)}
-                        className="shrink-0 text-[#8B9BB0]"
+                        className="shrink-0 text-[#A1A1AA]"
                       >
                         <FiBell size={11} />
                       </span>
@@ -825,7 +825,7 @@ export function CalendarWidget({ config, onConfigChange, widgetId }: CalendarWid
                     type="button"
                     onClick={() => remove(e)}
                     aria-label={t('calendar.widget.deleteEvent', { title: e.title, defaultValue: `Delete ${e.title}` })}
-                    className="-ml-2 flex w-0 shrink-0 items-center justify-center overflow-hidden rounded p-0.5 text-[#8B9BB0] opacity-0 transition-all hover:text-danger focus:ml-0 focus:w-5 focus:opacity-100 group-hover:ml-0 group-hover:w-5 group-hover:opacity-100 cursor-pointer"
+                    className="-ml-2 flex w-0 shrink-0 items-center justify-center overflow-hidden rounded p-0.5 text-[#A1A1AA] opacity-0 transition-all hover:text-danger focus:ml-0 focus:w-5 focus:opacity-100 group-hover:ml-0 group-hover:w-5 group-hover:opacity-100 cursor-pointer"
                   >
                     <FiTrash2 size={11} />
                   </button>
@@ -914,16 +914,16 @@ function EventModal({ editor, tags, titleRef, onChange, onSubmit, onCancel, widg
           }}
           className="flex flex-col gap-2.5 overflow-y-auto p-3 text-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#232B3B] bg-[#0D111A]/60 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#2E2E33] bg-[#111112]/60 px-3 py-2 text-xs">
             <div className="flex items-center gap-2">
-              <label htmlFor="widget-event-start-min" className="text-[#8B9BB0]">
+              <label htmlFor="widget-event-start-min" className="text-[#A1A1AA]">
                 {t('calendar.widget.startTime', 'Start time')}
               </label>
               <select
                 id="widget-event-start-min"
                 value={editor.startMin}
                 onChange={(e) => onChange({ ...editor, startMin: Number(e.target.value) })}
-                className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs tabular-nums text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
+                className="rounded border border-[#2E2E33] bg-[#242429] px-2 py-0.5 font-mono text-xs tracking-tighter tabular-nums text-[#EDEDED] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
               >
                 {hours.map((m) => (
                   <option key={m} value={m}>
@@ -936,7 +936,7 @@ function EventModal({ editor, tags, titleRef, onChange, onSubmit, onCancel, widg
             <div className="flex items-center gap-1.5">
               <label
                 htmlFor="widget-event-reminder"
-                className="flex items-center gap-1 text-[#8B9BB0]"
+                className="flex items-center gap-1 text-[#A1A1AA]"
               >
                 <FiBell size={11} className="text-[#FFC20D]" />
                 <span>Recordatorio</span>
@@ -949,7 +949,7 @@ function EventModal({ editor, tags, titleRef, onChange, onSubmit, onCancel, widg
                   if (val !== null) requestReminderPermissionIfNeeded();
                   onChange({ ...editor, reminderMinBefore: val });
                 }}
-                className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
+                className="rounded border border-[#2E2E33] bg-[#242429] px-2 py-0.5 text-xs text-[#EDEDED] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
               >
                 {REMINDER_OPTIONS.map((opt) => (
                   <option key={String(opt.value)} value={opt.value ?? ''}>
@@ -1008,17 +1008,17 @@ function EventModal({ editor, tags, titleRef, onChange, onSubmit, onCancel, widg
             </div>
           )}
 
-          <div className="mt-2 flex items-center justify-end gap-2 border-t border-[#232B3B] pt-3">
+          <div className="mt-2 flex items-center justify-end gap-2 border-t border-[#2E2E33] pt-3">
             <button
               type="button"
               onClick={onCancel}
-              className="rounded px-3 py-1.5 text-xs text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+              className="rounded px-3 py-1.5 text-xs text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
             >
               {t('calendar.cancel', 'Cancel')}
             </button>
             <button
               type="submit"
-              className="rounded bg-[#FFC20D] px-4 py-1.5 text-xs font-semibold text-[#0D111A] transition-colors hover:bg-[#E6AD05] cursor-pointer"
+              className="rounded bg-[#FFC20D] px-4 py-1.5 text-xs font-semibold text-[#111112] transition-colors hover:bg-[#E6AD05] cursor-pointer"
             >
               {editor.mode === 'edit' ? t('calendar.save', 'Save') : t('calendar.add', 'Add')}
             </button>

@@ -260,14 +260,14 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
 
   return (
     <div
-      className={`flex h-full w-full rounded-lg border border-[#232B3B] bg-[#141A26] overflow-hidden shadow-sm ${className}`}
+      className={`flex h-full w-full rounded-xl border border-white/[0.05] bg-[#1A1A1D] overflow-hidden shadow-sm ${className}`}
     >
       {/* Panel Izquierdo: Lista de Notas */}
       {!sidebarCollapsed && (
-        <div className="flex w-56 sm:w-64 shrink-0 flex-col border-r border-[#232B3B] bg-[#0D111A]">
+        <div className="flex w-56 sm:w-64 shrink-0 flex-col border-r border-white/[0.05] bg-[#161619]">
           {/* Cabecera del panel lateral */}
-          <div className="flex h-11 items-center justify-between border-b border-[#232B3B] px-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#DCE4EC] min-w-0">
+          <div className="flex h-11 items-center justify-between border-b border-white/[0.04] px-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#EDEDED] min-w-0">
               <FiFileText className="text-[#FFC20D] shrink-0" size={14} />
               <span className="truncate">Notas & Diario</span>
             </div>
@@ -276,7 +276,7 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                 type="button"
                 onClick={handleCreateNote}
                 title="Nueva nota"
-                className="flex h-6 w-6 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FFC20D] transition-colors cursor-pointer"
               >
                 <FiPlus size={13} />
               </button>
@@ -285,31 +285,31 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                 onClick={() => setSidebarCollapsed(true)}
                 title="Ocultar lista de notas"
                 aria-label="Ocultar lista de notas"
-                className="flex h-6 w-6 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#DCE4EC] hover:border-[#313D53] transition-colors cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#EDEDED] transition-colors cursor-pointer"
               >
                 <FiChevronLeft size={13} />
               </button>
             </div>
           </div>
 
-        {/* Buscador instantáneo */}
-        <div className="border-b border-[#232B3B] px-2.5 py-1.5 bg-[#0D111A]">
-          <div className="flex items-center gap-1.5 rounded border border-[#232B3B] bg-[#141A26] px-2 py-1 focus-within:border-[#FFC20D]/40 transition-colors">
-            <FiSearch size={12} className="text-[#8B9BB0] shrink-0" />
+        {/* Buscador instantáneo flush */}
+        <div className="border-b border-white/[0.04] px-3 py-2">
+          <div className="flex items-center gap-2">
+            <FiSearch size={12} className="text-[#A1A1AA]/70 shrink-0" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar notas..."
               aria-label="Buscar notas"
-              className="w-full min-w-0 bg-transparent text-[11px] text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none"
+              className="w-full min-w-0 bg-transparent text-[11px] text-[#EDEDED] placeholder-[#A1A1AA]/50 outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpiar búsqueda"
-                className="text-[#8B9BB0] hover:text-[#DCE4EC] cursor-pointer"
+                className="text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiX size={11} />
               </button>
@@ -318,11 +318,11 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
         </div>
 
         {/* Lista scrolleable de notas */}
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 overflow-y-auto p-2 divide-y divide-white/[0.03]">
           {loading && notes.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[#8B9BB0]">Cargando...</div>
+            <div className="py-6 text-center text-xs text-[#A1A1AA]">Cargando...</div>
           ) : notes.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#8B9BB0]">
+            <div className="py-8 text-center text-xs text-[#A1A1AA]">
               <p>{searchQuery.trim() ? 'Sin coincidencias' : 'Sin notas aún'}</p>
               {!searchQuery.trim() && (
                 <button
@@ -348,17 +348,17 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                 <div
                   key={note.filename}
                   onClick={() => void handleSelectNote(note.filename)}
-                  className={`group flex items-center justify-between rounded px-2.5 py-2 text-xs transition-colors cursor-pointer ${
+                  className={`group flex items-center justify-between rounded-md px-2.5 py-2.5 text-xs transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#FFC20D]/15 text-[#FFC20D] font-medium border border-[#FFC20D]/30'
-                      : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] border border-transparent'
+                      ? 'bg-[#FFC20D]/12 text-[#FFC20D] font-medium'
+                      : 'text-[#A1A1AA] hover:bg-white/[0.03] hover:text-[#EDEDED]'
                   }`}
                 >
                   <div className="min-w-0 flex-1 pr-1.5">
                     <p className="truncate font-medium leading-snug">
                       {note.title || note.filename}
                     </p>
-                    <span className="flex items-center gap-1 text-[10px] text-[#8B9BB0] font-mono mt-0.5">
+                    <span className="flex items-center gap-1 text-[10px] text-[#A1A1AA] font-mono mt-0.5">
                       <FiClock size={10} />
                       {dateStr}
                     </span>
@@ -367,7 +367,7 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                     type="button"
                     title="Eliminar nota"
                     onClick={(e) => void handleDeleteNote(e, note.filename)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-[#8B9BB0] hover:text-red-400 transition-opacity cursor-pointer"
+                    className="opacity-0 group-hover:opacity-100 p-1 text-[#A1A1AA] hover:text-red-400 transition-opacity cursor-pointer"
                   >
                     <FiTrash2 size={12} />
                   </button>
@@ -380,11 +380,11 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
       )}
 
       {/* Panel Derecho: Editor Activo */}
-      <div className="flex flex-1 min-w-0 flex-col bg-[#141A26]">
+      <div className="flex flex-1 min-w-0 flex-col bg-[#1A1A1D]">
         {activeFilename ? (
           <>
             {/* Header del editor con título editable y estado de guardado */}
-            <div className="flex h-11 items-center justify-between border-b border-[#232B3B] px-4">
+            <div className="flex h-11 items-center justify-between border-b border-white/[0.04] px-4">
               <div className="flex items-center gap-2 flex-1 min-w-0 mr-2">
                 {sidebarCollapsed && (
                   <button
@@ -392,23 +392,23 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                     onClick={() => setSidebarCollapsed(false)}
                     title="Mostrar lista de notas"
                     aria-label="Mostrar lista de notas"
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.04] text-[#A1A1AA] hover:bg-white/[0.08] hover:text-[#FFC20D] transition-colors cursor-pointer"
                   >
                     <FiChevronRight size={13} />
                   </button>
                 )}
-                <FiEdit3 className="text-[#8B9BB0] shrink-0" size={13} />
+                <FiEdit3 className="text-[#A1A1AA] shrink-0" size={13} />
                 <input
                   type="text"
                   value={titleDraft}
                   onChange={handleTitleChange}
                   placeholder="Título de la nota..."
-                  className="w-full bg-transparent text-xs font-semibold text-[#DCE4EC] placeholder-[#8B9BB0]/40 outline-none focus:ring-1 focus:ring-[#FFC20D]/40 rounded px-1.5 py-0.5"
+                  className="w-full bg-transparent text-xs font-semibold text-[#EDEDED] placeholder-[#A1A1AA]/40 outline-none focus:ring-1 focus:ring-[#FFC20D]/40 rounded px-1.5 py-0.5"
                 />
               </div>
 
               {/* Indicador de guardado */}
-              <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#8B9BB0] shrink-0">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#A1A1AA] shrink-0">
                 {savingStatus === 'saving' && (
                   <span className="text-[#FFC20D] animate-pulse">Guardando...</span>
                 )}
@@ -418,7 +418,7 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                   </span>
                 )}
                 {savingStatus === 'idle' && (
-                  <span className="text-[#8B9BB0]/60 text-[10px] truncate max-w-[100px]">
+                  <span className="text-[#A1A1AA]/60 text-[10px] truncate max-w-[100px]">
                     {activeFilename}
                   </span>
                 )}
@@ -426,7 +426,7 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
             </div>
 
             {/* Barra de formateo Markdown */}
-            <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-[#232B3B] bg-[#141A26] px-3 scrollbar-none select-none">
+            <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.04] bg-[#1A1A1D] px-3 scrollbar-none select-none">
               {/* Grupo 1: Estructura */}
               <FormatToolbarButton
                 label="Encabezado"
@@ -438,7 +438,7 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                 {activeFormats.heading > 0 ? `H${activeFormats.heading}` : 'H'}
               </FormatToolbarButton>
 
-              <div className="mx-1 h-4 w-px shrink-0 bg-[#232B3B]" />
+              <div className="mx-1 h-4 w-px shrink-0 bg-[#2E2E33]" />
 
               {/* Grupo 2: Formato inline */}
               <FormatToolbarButton
@@ -514,7 +514,7 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
                 <FiLink size={12} />
               </FormatToolbarButton>
 
-              <div className="mx-1 h-4 w-px shrink-0 bg-[#232B3B]" />
+              <div className="mx-1 h-4 w-px shrink-0 bg-[#2E2E33]" />
 
               {/* Grupo 3: Bloques y Listas */}
               <FormatToolbarButton
@@ -572,20 +572,20 @@ export function LocalNotesModule({ className = '' }: LocalNotesModuleProps) {
             </div>
           </>
         ) : (
-          <div className="relative flex h-full flex-col items-center justify-center text-xs text-[#8B9BB0] p-6 text-center">
+          <div className="relative flex h-full flex-col items-center justify-center text-xs text-[#A1A1AA] p-6 text-center">
             {sidebarCollapsed && (
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
                 title="Mostrar lista de notas"
                 aria-label="Mostrar lista de notas"
-                className="absolute left-3 top-3 flex h-7 items-center gap-1 rounded border border-[#232B3B] bg-[#1C2436] px-2 text-[11px] font-medium text-[#DCE4EC] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                className="absolute left-3 top-3 flex h-7 items-center gap-1 rounded border border-[#2E2E33] bg-[#242429] px-2 text-[11px] font-medium text-[#EDEDED] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
               >
                 <FiChevronRight size={13} />
                 <span>Notas</span>
               </button>
             )}
-            <FiFileText size={28} className="text-[#8B9BB0]/30 mb-2" />
+            <FiFileText size={28} className="text-[#A1A1AA]/30 mb-2" />
             <p>Selecciona una nota para editar o crea una nueva.</p>
           </div>
         )}

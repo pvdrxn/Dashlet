@@ -576,7 +576,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
               ];
             })().map((item) => (
               <div key={item.key} className="px-1">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8B9BB0]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   {item.label}
                 </div>
                 {item.editable ? (
@@ -600,19 +600,19 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
                         }
                         if (e.key === 'Escape') setEditingField(null);
                       }}
-                      className="mt-0.5 w-full rounded-lg border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-sm text-[#DCE4EC] outline-none focus:border-[#FFC20D]/60"
+                      className="mt-0.5 w-full rounded-lg border border-[#2E2E33] bg-[#242429] px-2 py-1 text-sm text-[#EDEDED] outline-none focus:border-[#FFC20D]/60"
                     />
                   ) : (
                     <button
                       type="button"
                       onClick={() => setEditingField(item.key)}
-                      className="mt-0.5 flex w-full items-center justify-between rounded-lg border border-[#232B3B] bg-[#1C2436] px-2 py-1.5 text-sm text-[#DCE4EC] hover:bg-[#232B3B] transition-colors"
+                      className="mt-0.5 flex w-full items-center justify-between rounded-lg border border-[#2E2E33] bg-[#242429] px-2 py-1.5 text-sm text-[#EDEDED] hover:bg-[#2E2E33] transition-colors"
                     >
                       <span>{item.value} {item.suffix}</span>
                     </button>
                   )
                 ) : (
-                  <div className="mt-0.5 flex w-full items-center justify-between rounded-lg border border-[#232B3B] bg-[#182030] px-2 py-1.5 text-sm text-[#8B9BB0]">
+                  <div className="mt-0.5 flex w-full items-center justify-between rounded-lg border border-[#2E2E33] bg-[#242429] px-2 py-1.5 text-sm text-[#A1A1AA]">
                     <span>{item.value} {item.suffix}</span>
                   </div>
                 )}
@@ -620,7 +620,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
             ))}
 
             <div className="px-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8B9BB0]">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 ALARM
               </div>
               <button
@@ -633,18 +633,18 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
                   }
                   setAlarmOpen((v) => !v);
                 }}
-                className={`mt-1 flex w-full items-center justify-between rounded-lg border border-[#232B3B] bg-[#1C2436] px-2 py-1.5 text-sm text-[#DCE4EC] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FFC20D] ${
+                className={`mt-1 flex w-full items-center justify-between rounded-lg border border-[#2E2E33] bg-[#242429] px-2 py-1.5 text-sm text-[#EDEDED] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FFC20D] ${
                   alarmOpen ? 'ring-1 ring-[#FFC20D]/50' : ''
                 }`}
               >
                 <span>{alarmOptions.find((o) => o.key === alarmSound)?.label ?? alarmSound}</span>
-                <svg className={`h-4 w-4 text-[#8B9BB0] transition-transform ${alarmOpen ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor">
+                <svg className={`h-4 w-4 text-[#A1A1AA] transition-transform ${alarmOpen ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
                 </svg>
               </button>
               {alarmOpen && alarmPos && createPortal(
                 <div
-                  className="z-50 rounded-xl border border-[#232B3B] bg-[#141A26] py-1 shadow-2xl backdrop-blur-xl"
+                  className="z-50 rounded-xl border border-[#2E2E33] bg-[#1A1A1D] py-1 shadow-2xl backdrop-blur-xl"
                   style={{ position: 'fixed', top: alarmPos.top, left: alarmPos.left, width: alarmPos.width }}
                 >
                   {alarmOptions.map((opt) => (
@@ -660,7 +660,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
                       className={`flex w-full items-center px-2 py-1.5 text-left text-sm transition-colors ${
                         alarmSound === opt.key
                           ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
-                          : 'text-[#DCE4EC] hover:bg-[#1C2436]'
+                          : 'text-[#EDEDED] hover:bg-[#242429]'
                       }`}
                     >
                       {opt.label}
@@ -688,7 +688,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
         addLabel="Nuevo timer"
       />
       <div className="flex flex-1 flex-col items-center justify-center min-h-0">
-      <div className="flex w-full items-center justify-center gap-1 rounded-lg border border-[#232B3B] bg-[#182030] p-1 shadow-inner">
+      <div className="flex w-full items-center justify-center gap-1 rounded-lg border border-[#2E2E33] bg-[#242429] p-1 shadow-inner">
         {TECHNIQUE_KEYS.map((tech) => {
           const isActive = !linkedTaskId && technique === tech;
           return (
@@ -698,8 +698,8 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
               onClick={() => selectTechnique(tech)}
               className={`min-w-0 flex-1 truncate rounded-md px-1.5 py-1 text-[11px] font-medium transition-all duration-150 ${
                 isActive
-                  ? 'border border-[#313D53] bg-[#1C2436] text-[#DCE4EC] font-semibold shadow-sm'
-                  : 'border border-transparent text-[#8B9BB0] hover:bg-[#1C2436]/60 hover:text-[#DCE4EC]'
+                  ? 'border border-[#3B3B42] bg-[#242429] text-[#EDEDED] font-semibold shadow-sm'
+                  : 'border border-transparent text-[#A1A1AA] hover:bg-[#242429]/60 hover:text-[#EDEDED]'
               }`}
               title={tech === 'custom' ? 'Custom' : TECHNIQUES[tech].label}
             >
@@ -714,7 +714,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
           {linkedTaskName}
         </div>
       ) : (
-        <div className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-[#8B9BB0]">
+        <div className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
           {isCountup ? 'STOPWATCH' : phase === 'break' ? 'BREAK' : 'FOCUS'}
         </div>
       )}
@@ -722,11 +722,11 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
       <div className="relative my-2 flex items-center justify-center">
         {isCountup ? (
           <div className="flex h-[140px] w-[140px] flex-col items-center justify-center">
-            <span className="text-xl font-semibold tracking-wide text-[#DCE4EC] tabular-nums">
+            <span className="font-mono text-xl font-semibold tracking-tighter text-[#EDEDED] tabular-nums">
               {formatStopwatch(showMs)}
             </span>
             {budget > 0 && (
-              <span className="mt-1 text-xs tabular-nums text-[#8B9BB0]">/ {formatTarget(budget)}</span>
+              <span className="mt-1 text-xs tabular-nums text-[#A1A1AA]">/ {formatTarget(budget)}</span>
             )}
           </div>
         ) : (
@@ -737,7 +737,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
                 cy={RING_SIZE / 2}
                 r={RING_RADIUS}
                 fill="none"
-                stroke="#232B3B"
+                stroke="#2E2E33"
                 strokeWidth="5"
               />
               <circle
@@ -753,7 +753,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
                 className="transition-[stroke-dashoffset] duration-1000 ease-linear"
               />
             </svg>
-            <span className="absolute text-xl font-semibold tracking-wide text-[#DCE4EC] tabular-nums">
+            <span className="absolute font-mono text-xl font-semibold tracking-tighter text-[#EDEDED] tabular-nums">
               {formatTimeShort(remainingSeconds)}
             </span>
           </>
@@ -766,7 +766,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
             <span
               key={i}
               className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                filled ? 'bg-[#FFC20D]' : 'bg-[#232B3B]'
+                filled ? 'bg-[#FFC20D]' : 'bg-[#2E2E33]'
               }`}
             />
           ))}
@@ -780,7 +780,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
           className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
             linkedTaskId
               ? 'bg-[#FFC20D]/15 text-[#FFC20D] hover:bg-[#FFC20D]/25'
-              : 'bg-[#1C2436] text-[#8B9BB0] hover:bg-[#232B3B] hover:text-[#DCE4EC]'
+              : 'bg-[#242429] text-[#A1A1AA] hover:bg-[#2E2E33] hover:text-[#EDEDED]'
           }`}
           title={linkedTaskId ? `Unlink: ${linkedTaskName}` : 'Link task'}
         >
@@ -790,7 +790,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
         <button
           type="button"
           onClick={reset}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C2436] text-[#8B9BB0] transition-colors hover:bg-[#232B3B] hover:text-[#DCE4EC] cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#242429] text-[#A1A1AA] transition-colors hover:bg-[#2E2E33] hover:text-[#EDEDED] cursor-pointer"
           title="Reset"
         >
           <FiRotateCcw size={15} />
@@ -799,7 +799,9 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
         <button
           type="button"
           onClick={isRunning ? pause : start}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFC20D] text-[#0D111A] transition-transform hover:bg-[#E6AD05] active:scale-95 shadow-[0_2px_12px_rgba(255,194,13,0.35)] cursor-pointer font-semibold"
+          className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#FFC20D] text-[#111112] transition-all duration-100 hover:bg-[#E6AD05] active:scale-[0.96] cursor-pointer font-semibold ${
+            isRunning ? 'shadow-[0_0_20px_rgba(255,194,13,0.2)]' : ''
+          }`}
           title={isRunning ? 'Pause' : 'Start'}
         >
           {isRunning ? <FiPause size={18} /> : <FiPlay size={18} className="ml-0.5" />}
@@ -812,7 +814,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
           className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
             ambient.type !== 'off'
               ? 'bg-[#FFC20D]/15 text-[#FFC20D] hover:bg-[#FFC20D]/25'
-              : 'bg-[#1C2436] text-[#8B9BB0] hover:bg-[#232B3B] hover:text-[#DCE4EC]'
+              : 'bg-[#242429] text-[#A1A1AA] hover:bg-[#2E2E33] hover:text-[#EDEDED]'
           }`}
           title={`Sonido ambiental (${ambient.type === 'off' ? 'Off' : ambient.type === 'brown' ? 'Marrón' : 'Rosa'})`}
           aria-label="Sonido ambiental"
@@ -823,7 +825,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
         <button
           type="button"
           onClick={goSettings}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C2436] text-[#8B9BB0] transition-colors hover:bg-[#232B3B] hover:text-[#DCE4EC] cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#242429] text-[#A1A1AA] transition-colors hover:bg-[#2E2E33] hover:text-[#EDEDED] cursor-pointer"
           title="Settings"
         >
           <FiSettings size={15} />
@@ -837,17 +839,17 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
             ref={soundPopoverRef}
             style={{ position: 'fixed', top: soundPos.top, left: soundPos.left }}
             onPointerDown={(e) => e.stopPropagation()}
-            className="z-[var(--z-menu)] w-56 rounded-xl border border-[#232B3B] bg-[#141A26] p-3 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-xl select-none"
+            className="z-[var(--z-menu)] w-56 rounded-xl border border-[#2E2E33] bg-[#1A1A1D] p-3 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-xl select-none"
           >
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B9BB0]">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Sonido Ambiental
               </span>
-              <span className="font-mono text-[10px] text-[#DCE4EC]">
+              <span className="font-mono text-[10px] text-[#EDEDED]">
                 {Math.round(ambient.volume * 100)}%
               </span>
             </div>
-            <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg border border-[#232B3B] bg-[#182030] p-1">
+            <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg border border-[#2E2E33] bg-[#242429] p-1">
               {(
                 [
                   { id: 'off', label: 'Off' },
@@ -862,7 +864,7 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
                   className={`rounded px-1.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     ambient.type === opt.id
                       ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                      : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
+                      : 'border border-transparent text-[#A1A1AA] hover:text-[#EDEDED]'
                   }`}
                 >
                   {opt.label}
@@ -888,23 +890,23 @@ export const PomodoroWidget = memo(function PomodoroWidget({ config, onConfigCha
             role="dialog"
             aria-modal="true"
             aria-label="Change technique"
-            className="w-full max-w-52 rounded-xl border border-[#232B3B] bg-[#141A26] p-3 shadow-2xl backdrop-blur-xl"
+            className="w-full max-w-52 rounded-xl border border-[#2E2E33] bg-[#1A1A1D] p-3 shadow-2xl backdrop-blur-xl"
           >
-            <p className="text-sm text-[#DCE4EC]">
+            <p className="text-sm text-[#EDEDED]">
               Change technique? Current timer will be reset.
             </p>
             <div className="mt-3 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPendingTechnique(null)}
-                className="flex items-center gap-1 rounded bg-[#1C2436] px-2.5 py-1 text-xs text-[#8B9BB0] hover:bg-[#232B3B] hover:text-[#DCE4EC] cursor-pointer"
+                className="flex items-center gap-1 rounded bg-[#242429] px-2.5 py-1 text-xs text-[#A1A1AA] hover:bg-[#2E2E33] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiX size={12} /> Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmTechniqueChange}
-                className="flex items-center gap-1 rounded bg-[#FFC20D] px-2.5 py-1 text-xs text-[#0D111A] font-semibold hover:bg-[#E6AD05] cursor-pointer"
+                className="flex items-center gap-1 rounded bg-[#FFC20D] px-2.5 py-1 text-xs text-[#111112] font-semibold hover:bg-[#E6AD05] cursor-pointer"
               >
                 <FiCheck size={12} /> Change
               </button>

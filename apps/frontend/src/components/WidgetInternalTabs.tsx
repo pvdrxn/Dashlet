@@ -164,7 +164,7 @@ export function WidgetInternalTabs({
 
   return (
     <div
-      className={`-mx-2 px-2 flex items-center justify-between gap-2 border-b border-[#232B3B] pb-2 mb-3 select-none ${className}`}
+      className={`-mx-2 px-2 flex items-center justify-between gap-2 border-b border-[#2E2E33] pb-2 mb-3 select-none ${className}`}
     >
       {/* Solo la pestaña activa, en color p2 y sin fondo */}
       <div className="flex flex-1 min-w-0 items-center py-0.5">
@@ -216,8 +216,8 @@ export function WidgetInternalTabs({
             aria-haspopup="listbox"
             className={`flex h-6 w-6 items-center justify-center rounded border transition-colors cursor-pointer ${
               showAllTabsMenu
-                ? 'border-[#FFC20D]/40 bg-[#1C2436] text-p2'
-                : 'border-transparent bg-transparent text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                ? 'border-[#FFC20D]/40 bg-[#242429] text-p2'
+                : 'border-transparent bg-transparent text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]'
             }`}
           >
             <FiChevronDown
@@ -230,7 +230,7 @@ export function WidgetInternalTabs({
             <div
               role="listbox"
               aria-label="Lista de pestañas"
-              className="absolute top-full right-0 mt-1 w-48 max-h-60 overflow-y-auto scrollbar-none rounded-lg border border-[#232B3B] bg-[#141A26] p-1 shadow-xl z-[var(--z-menu)]"
+              className="absolute top-full right-0 mt-1 w-48 max-h-60 overflow-y-auto scrollbar-none rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-1 shadow-xl z-[var(--z-menu)]"
             >
               {tabs.map((tab, index) => {
                 const isActive = tab.id === activeTabId;
@@ -262,7 +262,7 @@ export function WidgetInternalTabs({
                     className={`group flex w-full items-center gap-1.5 rounded border border-transparent px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-[#FFC20D]/15 text-p2 font-medium'
-                        : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                        : 'text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]'
                     } ${isDragged ? 'opacity-40' : ''} ${dropBorderClass}`}
                   >
                     <span className="min-w-0 flex-1 truncate">{tab.name}</span>
@@ -282,7 +282,7 @@ export function WidgetInternalTabs({
                         }}
                         title={`Eliminar pestaña ${tab.name}`}
                         aria-label={`Eliminar pestaña ${tab.name}`}
-                        className="rounded p-0.5 text-[#8B9BB0] opacity-0 group-hover:opacity-100 hover:bg-[#141A26] hover:text-danger transition-opacity cursor-pointer shrink-0"
+                        className="rounded p-0.5 text-[#A1A1AA] opacity-0 group-hover:opacity-100 hover:bg-[#1A1A1D] hover:text-danger transition-opacity cursor-pointer shrink-0"
                       >
                         <FiX size={11} />
                       </button>
@@ -300,7 +300,7 @@ export function WidgetInternalTabs({
             onClick={onAddTab}
             title={addLabel}
             aria-label={addLabel}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-dashed border-[#313D53] text-[#8B9BB0] hover:border-[#FFC20D]/60 hover:text-p2 hover:bg-[#FFC20D]/10 transition-colors cursor-pointer"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-dashed border-[#3B3B42] text-[#A1A1AA] hover:border-[#FFC20D]/60 hover:text-p2 hover:bg-[#FFC20D]/10 transition-colors cursor-pointer"
           >
             <FiPlus size={12} />
           </button>

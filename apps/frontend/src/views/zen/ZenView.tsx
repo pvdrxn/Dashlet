@@ -329,7 +329,7 @@ export function ZenView() {
           }
         : {
             label: 'Descanso corto',
-            classes: 'border-[#313D53] bg-[#1C2436] text-[#DCE4EC]',
+            classes: 'border-[#3B3B42] bg-[#242429] text-[#EDEDED]',
           }
       : {
           label: 'Enfoque',
@@ -537,19 +537,19 @@ export function ZenView() {
   }, [timerCfg.cycleCount]);
 
   return (
-    <div className="flex h-full w-full overflow-y-auto bg-[#0D111A] text-[#DCE4EC] font-sans pl-6 pr-6 sm:pl-10 sm:pr-10">
+    <div className="flex h-full w-full overflow-y-auto bg-[#111112] text-[#EDEDED] font-sans pl-6 pr-6 sm:pl-10 sm:pr-10">
       <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center gap-8 py-8 lg:flex-row lg:items-center lg:gap-12">
         {/* Columna Izquierda: Temporizador Central de Enfoque */}
         <section className="flex w-full max-w-md flex-1 flex-col items-center">
           {/* Cabecera sutil de Modo Zen + selector de técnica */}
-          <div className="mb-5 flex items-center gap-2 text-xs text-[#8B9BB0] select-none">
+          <div className="mb-5 flex items-center gap-2 text-xs text-[#A1A1AA] select-none">
             <HugeiconsIcon icon={Yoga02Icon} size={15} strokeWidth={1.8} className="text-[#FFC20D]" />
             <span className="font-semibold uppercase tracking-widest text-[11px]">
               Modo Zen
             </span>
           </div>
 
-          <div className="mb-5 flex w-full max-w-xs items-center gap-1 rounded-xl border border-[#232B3B] bg-[#141A26] p-1">
+          <div className="mb-5 flex w-full max-w-xs items-center gap-1">
             {TECHNIQUE_KEYS.map((tech) => {
               const isActive = !linkedTaskId && timerCfg.technique === tech;
               return (
@@ -557,10 +557,10 @@ export function ZenView() {
                   key={tech}
                   type="button"
                   onClick={() => handleSelectTechnique(tech)}
-                  className={`min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`min-w-0 flex-1 truncate rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     isActive
-                      ? 'border border-[#313D53] bg-[#1C2436] text-[#DCE4EC] font-semibold'
-                      : 'border border-transparent text-[#8B9BB0] hover:bg-[#1C2436]/60 hover:text-[#DCE4EC]'
+                      ? 'bg-white/[0.08] text-[#EDEDED] font-semibold'
+                      : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                   }`}
                 >
                   {TECHNIQUES[tech].label}
@@ -583,24 +583,24 @@ export function ZenView() {
 
           {/* Reloj grande limpio */}
           <div className="my-2 select-none text-center">
-            <div className="font-mono text-6xl sm:text-7xl font-bold tracking-tight tabular-nums text-[#DCE4EC]">
+            <div className="font-mono text-6xl sm:text-7xl font-semibold tracking-tighter tabular-nums text-[#EDEDED]">
               {formattedClock}
             </div>
             {!isCountup && (
               <div className="mx-auto mt-4 flex w-56 flex-col items-center gap-2.5">
-                <div className="h-1 w-full overflow-hidden rounded-full bg-[#232B3B]">
+                <div className="h-1 w-full overflow-hidden rounded-full bg-[#2E2E33]">
                   <div
                     className="h-full rounded-full bg-[#FFC20D] transition-[width] duration-700 ease-linear"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-[#8B9BB0]">
+                <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA]">
                   <div className="flex items-center gap-1.5">
                     {cycleDots.map((filled, idx) => (
                       <span
                         key={idx}
                         className={`h-2 w-2 rounded-full transition-colors ${
-                          filled ? 'bg-[#FFC20D]' : 'bg-[#232B3B]'
+                          filled ? 'bg-[#FFC20D]' : 'bg-[#2E2E33]'
                         }`}
                       />
                     ))}
@@ -611,11 +611,11 @@ export function ZenView() {
             )}
           </div>
 
-          {/* Tarea vinculada en foco */}
+          {/* Tarea vinculada en foco (flush sobre #111112) */}
           {linkedTaskId && linkedTaskName ? (
-            <div className="mt-4 flex w-full max-w-sm items-center gap-2 rounded-xl border border-[#FFC20D]/35 bg-[#141A26] px-3.5 py-2.5 shadow-sm">
+            <div className="mt-4 flex w-full max-w-sm items-center gap-2 border-b border-white/[0.06] px-1 py-2">
               <FiClock size={14} className="shrink-0 text-[#FFC20D]" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#DCE4EC]">
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#EDEDED]">
                 {linkedTaskName}
               </span>
               <button
@@ -623,7 +623,7 @@ export function ZenView() {
                 onClick={handleCompleteLinkedTask}
                 title="Marcar tarea como completada"
                 aria-label="Marcar tarea como completada"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] transition-colors hover:border-emerald-500/40 hover:text-emerald-400 cursor-pointer"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#A1A1AA] transition-colors hover:bg-emerald-500/15 hover:text-emerald-400 cursor-pointer"
               >
                 <FiCheck size={13} />
               </button>
@@ -632,13 +632,13 @@ export function ZenView() {
                 onClick={handleUnlinkTask}
                 title="Desvincular tarea"
                 aria-label="Desvincular tarea"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] transition-colors hover:border-[#313D53] hover:text-[#DCE4EC] cursor-pointer"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiX size={13} />
               </button>
             </div>
           ) : (
-            <p className="mt-4 text-xs text-[#8B9BB0]/80 select-none">
+            <p className="mt-4 text-xs text-[#A1A1AA]/80 select-none">
               Haz clic en una tarea de la derecha para enfocarla en este sprint.
             </p>
           )}
@@ -650,7 +650,7 @@ export function ZenView() {
               onClick={handleResetTimer}
               title="Reiniciar"
               aria-label="Reiniciar temporizador"
-              className="flex h-11 items-center gap-1.5 rounded-full border border-[#232B3B] bg-[#141A26] px-4 text-xs font-medium text-[#8B9BB0] transition-colors hover:border-[#313D53] hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+              className="flex h-11 items-center gap-1.5 rounded-full bg-white/[0.04] px-4 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.08] hover:text-[#EDEDED] cursor-pointer"
             >
               <FiRotateCcw size={14} />
               <span>Reiniciar</span>
@@ -661,7 +661,9 @@ export function ZenView() {
               onClick={handleTogglePlay}
               title={isRunning ? 'Pausar' : 'Iniciar'}
               aria-label={isRunning ? 'Pausar temporizador' : 'Iniciar temporizador'}
-              className="flex h-12 items-center gap-2 rounded-full bg-[#FFC20D] px-7 text-sm font-semibold text-[#0D111A] shadow-[0_0_24px_rgba(255,194,13,0.28)] transition-all hover:bg-[#E6AD05] active:scale-95 cursor-pointer"
+              className={`flex h-12 items-center gap-2 rounded-full bg-[#FFC20D] px-7 text-sm font-semibold text-[#111112] transition-all duration-100 hover:bg-[#E6AD05] active:scale-[0.96] cursor-pointer ${
+                isRunning ? 'shadow-[0_0_20px_rgba(255,194,13,0.2)]' : ''
+              }`}
             >
               {isRunning ? <FiPause size={17} /> : <FiPlay size={17} className="ml-0.5" />}
               <span>{isRunning ? 'Pausar' : 'Iniciar'}</span>
@@ -672,7 +674,7 @@ export function ZenView() {
               onClick={handleSkipPhase}
               title="Saltar fase"
               aria-label="Saltar fase"
-              className="flex h-11 items-center gap-1.5 rounded-full border border-[#232B3B] bg-[#141A26] px-4 text-xs font-medium text-[#8B9BB0] transition-colors hover:border-[#313D53] hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+              className="flex h-11 items-center gap-1.5 rounded-full bg-white/[0.04] px-4 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.08] hover:text-[#EDEDED] cursor-pointer"
             >
               <span>Saltar fase</span>
               <FiSkipForward size={14} />
@@ -680,24 +682,24 @@ export function ZenView() {
           </div>
         </section>
 
-        {/* Columna Derecha: Lista de Tareas / Notas de Enfoque */}
-        <aside className="flex w-full max-w-[400px] lg:w-[390px] shrink-0 flex-col rounded-xl border border-[#232B3B] bg-[#141A26] shadow-xl overflow-hidden max-h-[540px] min-h-[380px]">
+        {/* Columna Derecha: Lista de Tareas / Notas de Enfoque (Único nivel de caja) */}
+        <aside className="flex w-full max-w-[400px] lg:w-[390px] shrink-0 flex-col rounded-xl border border-[#2E2E33] border-t-white/[0.09] bg-[#1A1A1D] shadow-[0_4px_20px_rgba(0,0,0,0.45)] overflow-hidden max-h-[540px] min-h-[380px]">
           {/* Cabecera con toggle To-Do / Notas y selector */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#232B3B] bg-[#0D111A]/60 px-3 py-2.5 select-none">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.05] px-4 py-3 select-none">
             <div
               role="tablist"
               aria-label="Cambiar panel entre To-Do y Notas"
-              className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[#232B3B] bg-[#141A26] p-0.5"
+              className="inline-flex shrink-0 items-center gap-1"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={panelMode === 'todo'}
                 onClick={() => setPanelMode('todo')}
-                className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                   panelMode === 'todo'
-                    ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                    : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
+                    ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                    : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                 }`}
               >
                 <FiCheckSquare size={12} />
@@ -711,10 +713,10 @@ export function ZenView() {
                   setPanelMode('notes');
                   if (notesList.length === 0) void loadNotesList();
                 }}
-                className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                   panelMode === 'notes'
-                    ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                    : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
+                    ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                    : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                 }`}
               >
                 <FiFileText size={12} />
@@ -729,16 +731,16 @@ export function ZenView() {
                     value={activeTab?.id ?? ''}
                     onChange={(e) => setSelectedTabId(e.target.value)}
                     aria-label="Seleccionar lista de tareas"
-                    className="max-w-[140px] truncate rounded-lg border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] font-medium text-[#DCE4EC] [color-scheme:dark] outline-none focus:border-[#FFC20D]/50 cursor-pointer"
+                    className="max-w-[140px] truncate rounded-md bg-white/[0.04] hover:bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-[#EDEDED] [color-scheme:dark] outline-none transition-colors cursor-pointer"
                   >
                     {todoTabs.map((tab) => (
-                      <option key={tab.id} value={tab.id}>
+                      <option key={tab.id} value={tab.id} className="bg-[#1A1A1D]">
                         {tab.name}
                       </option>
                     ))}
                   </select>
                 )}
-                <span className="shrink-0 rounded-full border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-[10px] font-medium text-[#8B9BB0] tabular-nums">
+                <span className="shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#A1A1AA] tabular-nums">
                   {pendingItems.length}
                 </span>
               </div>
@@ -749,10 +751,10 @@ export function ZenView() {
                     value={selectedNoteFilename}
                     onChange={(e) => void handleSelectNote(e.target.value)}
                     aria-label="Seleccionar nota"
-                    className="max-w-[150px] truncate rounded-lg border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] font-medium text-[#DCE4EC] [color-scheme:dark] outline-none focus:border-[#FFC20D]/50 cursor-pointer"
+                    className="max-w-[150px] truncate rounded-md bg-white/[0.04] hover:bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-[#EDEDED] [color-scheme:dark] outline-none transition-colors cursor-pointer"
                   >
                     {notesList.map((note) => (
-                      <option key={note.filename} value={note.filename}>
+                      <option key={note.filename} value={note.filename} className="bg-[#1A1A1D]">
                         {note.filename.replace(/\.(md|txt)$/i, '')}
                       </option>
                     ))}
@@ -763,7 +765,7 @@ export function ZenView() {
                   onClick={() => void handleCreateZenNote()}
                   title="Nueva nota"
                   aria-label="Nueva nota"
-                  className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#FFC20D] transition-colors hover:border-[#FFC20D]/40 hover:bg-[#232B3B] cursor-pointer"
+                  className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md bg-white/[0.04] text-[#FFC20D] transition-colors hover:bg-white/[0.08] cursor-pointer"
                 >
                   <FiPlus size={13} />
                 </button>
@@ -773,13 +775,13 @@ export function ZenView() {
 
           {panelMode === 'todo' ? (
             <>
-              {/* Lista de tareas pendientes */}
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1.5">
+              {/* Lista de tareas pendientes (flotan sobre #1A1A1D) */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 divide-y divide-white/[0.03]">
                 {pendingItems.length === 0 ? (
-                  <div className="flex h-48 flex-col items-center justify-center gap-1.5 px-4 text-center text-xs text-[#8B9BB0]">
-                    <FiCheckSquare size={22} className="text-[#8B9BB0]/40 mb-1" />
-                    <p className="font-medium text-[#DCE4EC]">Sin tareas pendientes en esta lista</p>
-                    <p className="text-[11px] text-[#8B9BB0]/80">
+                  <div className="flex h-48 flex-col items-center justify-center gap-1.5 px-4 text-center text-xs text-[#A1A1AA]">
+                    <FiCheckSquare size={22} className="text-[#A1A1AA]/40 mb-1" />
+                    <p className="font-medium text-[#EDEDED]">Sin tareas pendientes en esta lista</p>
+                    <p className="text-[11px] text-[#A1A1AA]/80">
                       Agrega una abajo o cambia de lista arriba.
                     </p>
                   </div>
@@ -793,10 +795,10 @@ export function ZenView() {
                     return (
                       <div
                         key={item.id}
-                        className={`group flex items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors ${
+                        className={`group flex items-center gap-2.5 rounded-md px-2.5 py-2.5 transition-colors ${
                           isFocused
-                            ? 'border-[#FFC20D]/50 bg-[#FFC20D]/10'
-                            : 'border-[#232B3B] bg-[#1C2436] hover:border-[#313D53]'
+                            ? 'bg-[#FFC20D]/10'
+                            : 'hover:bg-white/[0.03]'
                         }`}
                       >
                         <button
@@ -804,7 +806,7 @@ export function ZenView() {
                           onClick={() => handleToggleTask(item.id)}
                           aria-label={`Completar tarea ${item.text}`}
                           title="Marcar como completada"
-                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-[#313D53] bg-[#141A26] text-transparent transition-colors hover:border-[#FFC20D] cursor-pointer"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-[#3B3B42] bg-transparent text-transparent transition-all duration-75 active:scale-90 hover:border-[#FFC20D] cursor-pointer"
                         >
                           <FiCheck size={10} />
                         </button>
@@ -817,13 +819,13 @@ export function ZenView() {
                         >
                           <span
                             className={`min-w-0 flex-1 truncate text-xs font-medium ${
-                              isFocused ? 'text-[#FFC20D]' : 'text-[#DCE4EC]'
+                              isFocused ? 'text-[#FFC20D]' : 'text-[#EDEDED]'
                             }`}
                           >
                             {item.text}
                           </span>
                           {estLabel && (
-                            <span className="shrink-0 rounded border border-[#232B3B] bg-[#141A26] px-1.5 py-0.5 font-mono text-[10px] text-[#8B9BB0]">
+                            <span className="shrink-0 font-mono text-[10px] text-[#A1A1AA]/80">
                               {estLabel}
                             </span>
                           )}
@@ -831,7 +833,7 @@ export function ZenView() {
                             className={`shrink-0 transition-opacity ${
                               isFocused
                                 ? 'text-[#FFC20D]'
-                                : 'text-[#8B9BB0] opacity-0 group-hover:opacity-100'
+                                : 'text-[#A1A1AA] opacity-0 group-hover:opacity-100'
                             }`}
                           >
                             <FiClock size={12} />
@@ -843,13 +845,13 @@ export function ZenView() {
                 )}
               </div>
 
-              {/* Input rápido para agregar tarea sin salir de Modo Zen */}
+              {/* Input rápido flush para agregar tarea sin salir de Modo Zen */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   void handleQuickAddTask();
                 }}
-                className="flex shrink-0 items-center gap-2 border-t border-[#232B3B] bg-[#0D111A]/60 px-3 py-2.5"
+                className="flex shrink-0 items-center gap-2 border-t border-white/[0.05] px-4 py-2.5"
               >
                 <input
                   type="text"
@@ -857,14 +859,14 @@ export function ZenView() {
                   onChange={(e) => setQuickTaskText(e.target.value)}
                   placeholder="Añadir tarea rápida..."
                   aria-label="Añadir tarea rápida"
-                  className="min-w-0 flex-1 bg-transparent px-1 text-xs text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none select-text"
+                  className="min-w-0 flex-1 bg-transparent px-1 text-xs text-[#EDEDED] placeholder-[#A1A1AA]/50 outline-none select-text"
                 />
                 <button
                   type="submit"
                   disabled={!quickTaskText.trim()}
                   title="Añadir tarea"
                   aria-label="Añadir tarea"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#FFC20D] transition-colors hover:border-[#FFC20D]/40 hover:bg-[#232B3B] disabled:opacity-35 cursor-pointer"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.04] text-[#FFC20D] transition-colors hover:bg-white/[0.08] disabled:opacity-35 cursor-pointer"
                 >
                   <FiPlus size={14} />
                 </button>
@@ -877,13 +879,13 @@ export function ZenView() {
                   <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#FFC20D]/20 border-t-[#FFC20D]" />
                 </div>
               ) : notesList.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-[#8B9BB0]">
-                  <FiFileText size={22} className="text-[#8B9BB0]/40" />
-                  <p className="font-medium text-[#DCE4EC]">Sin notas todavía</p>
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-[#A1A1AA]">
+                  <FiFileText size={22} className="text-[#A1A1AA]/40" />
+                  <p className="font-medium text-[#EDEDED]">Sin notas todavía</p>
                   <button
                     type="button"
                     onClick={() => void handleCreateZenNote()}
-                    className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-[#FFC20D]/30 bg-[#FFC20D]/15 px-3 py-1.5 text-[11px] font-medium text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[#FFC20D]/15 px-3 py-1.5 text-[11px] font-medium text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
                   >
                     <FiPlus size={12} />
                     <span>Crear nota</span>
@@ -899,8 +901,8 @@ export function ZenView() {
                       onChange={handleNoteContentChange}
                     />
                   </div>
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#232B3B] bg-[#0D111A]/60 px-3 py-2 text-[11px] text-[#8B9BB0]">
-                    <span className="truncate font-medium text-[#DCE4EC]/80">
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.05] px-4 py-2 text-[11px] text-[#A1A1AA]">
+                    <span className="truncate font-medium text-[#EDEDED]/80">
                       {selectedNoteTitle}
                     </span>
                     <span className="shrink-0 text-[10px]">

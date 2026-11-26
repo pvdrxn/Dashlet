@@ -918,26 +918,24 @@ export function CalendarView(_props: CalendarViewProps = {}) {
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className="h-full w-full overflow-hidden flex flex-col bg-[#0D111A] text-[#DCE4EC]">
-      {/* Analítica de Agenda: Tiempo en agenda y Distribución por categorías (Lado a lado con ancho dinámico) */}
-      <div className="shrink-0 px-3 pt-3">
-        <div className="flex flex-col sm:flex-row items-stretch gap-3">
-          {/* Tarjeta 1: Tiempo en Agenda */}
-          <div className="w-full sm:w-60 md:w-64 shrink-0 rounded-xl border border-[#232B3B] bg-[#141A26] p-3.5 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-[#8B9BB0] mb-1.5">
+    <div className="h-full w-full overflow-hidden flex flex-col bg-[#111112] text-[#EDEDED]">
+      {/* Analítica de Agenda (Flush sobre #111112) */}
+      <div className="shrink-0 px-4 pt-4">
+        <div className="flex flex-col sm:flex-row items-stretch gap-6 border-b border-white/[0.04] pb-3.5">
+          {/* Tiempo en Agenda */}
+          <div className="w-full sm:w-60 md:w-64 shrink-0 flex flex-col justify-between">
+            <div className="flex items-center justify-between text-xs text-[#A1A1AA] mb-1">
               <span className="font-mono text-[10px] uppercase tracking-wider">
                 {t('calendar.agendaTime', 'Tiempo en Agenda')}
               </span>
-              <div className="flex h-6 w-6 items-center justify-center rounded bg-[#1C2436] text-blue-400 border border-[#232B3B]">
-                <FiCalendar size={13} />
-              </div>
+              <FiCalendar size={13} className="text-blue-400" />
             </div>
             <div>
-              <div className="text-2xl font-bold tracking-tight text-[#DCE4EC] font-mono">
+              <div className="text-2xl font-bold tracking-tighter text-[#EDEDED] font-mono tabular-nums">
                 {formatHoursMinutes(totalAgendaMinutes)}
               </div>
-              <p className="mt-1 text-[11px] text-[#8B9BB0] flex items-center gap-1.5 truncate">
-                <span className="text-[#DCE4EC] font-medium">
+              <p className="mt-1 text-[11px] text-[#A1A1AA] flex items-center gap-1.5 truncate">
+                <span className="text-[#EDEDED] font-medium">
                   {formatDayLabel(selectedDate)}
                 </span>
                 <span>·</span>
@@ -951,8 +949,10 @@ export function CalendarView(_props: CalendarViewProps = {}) {
             </div>
           </div>
 
-          {/* Tarjeta 2: Distribución por Categorías (Ancho dinámico adaptable) */}
-          <div className="min-w-0 flex-1 rounded-xl border border-[#232B3B] bg-[#141A26] p-3.5 shadow-sm flex flex-col justify-between overflow-hidden">
+          <span className="hidden sm:block w-px bg-white/[0.06]" aria-hidden="true" />
+
+          {/* Distribución por Categorías */}
+          <div className="min-w-0 flex-1 flex flex-col justify-between overflow-hidden">
             <div className="flex items-center justify-between text-xs text-white/50 mb-2">
               <span className="font-mono text-[10px] uppercase tracking-wider">
                 {t('calendar.categoryDistribution', 'Distribución por Categorías')}
@@ -982,7 +982,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                           {tag.tagName}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] text-[#868e9a]">
+                      <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] tracking-tighter tabular-nums text-[#71717A]">
                         <span>{formatHoursMinutes(tag.totalMinutes)}</span>
                         <span className="text-white/80 font-semibold">{tag.percentage}%</span>
                       </div>
@@ -1012,25 +1012,25 @@ export function CalendarView(_props: CalendarViewProps = {}) {
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 lg:flex-row">
         {/* Panel izquierdo: Mini-mes + Tag chips (oculto en vista Semana para aprovechar ancho completo) */}
         {viewMode === 'month' && (
-          <section className="flex min-h-0 w-full flex-col overflow-y-auto lg:overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] lg:w-[360px] lg:flex-none">
-          <header className="flex items-center justify-center border-b border-[#232B3B] px-3.5 py-2 shrink-0 bg-[#0D111A]/80">
+          <section className="flex min-h-0 w-full flex-col overflow-y-auto lg:overflow-hidden rounded-xl border border-[#2E2E33] border-t-white/[0.09] bg-[#1A1A1D] shadow-[0_4px_20px_rgba(0,0,0,0.45)] lg:w-[360px] lg:flex-none">
+          <header className="flex items-center justify-center border-b border-white/[0.04] px-3.5 py-2.5 shrink-0">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setActiveMonth((m) => addMonths(m, -1))}
                 aria-label={t('calendar.prevMonth', 'Previous month')}
-                className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiChevronLeft size={14} />
               </button>
-              <h2 className="text-xs font-semibold text-[#DCE4EC] tracking-wide capitalize px-1">
+              <h2 className="text-xs font-semibold text-[#EDEDED] tracking-wide capitalize px-1">
                 {formatMonthLabel(activeMonth)}
               </h2>
               <button
                 type="button"
                 onClick={() => setActiveMonth((m) => addMonths(m, 1))}
                 aria-label={t('calendar.nextMonth', 'Next month')}
-                className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiChevronRight size={14} />
               </button>
@@ -1188,7 +1188,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
           </div>
 
           {/* Chips de etiquetas al pie del panel izquierdo */}
-          <div className="border-t border-gray-800/80 p-2.5 shrink-0 overflow-x-auto bg-gray-900/30">
+          <div className="border-t border-white/[0.04] p-2.5 shrink-0 overflow-x-auto">
             <TagFilterChips
               tags={tags}
               activeIds={activeTagIds}
@@ -1202,15 +1202,15 @@ export function CalendarView(_props: CalendarViewProps = {}) {
         {/* ---------------------------------------------------------------- */}
         {/* Panel principal: bloques del día o vista semanal                 */}
         {/* ---------------------------------------------------------------- */}
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26]">
-          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232B3B] px-4 py-2 shrink-0 bg-[#0D111A]/80">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#2E2E33] border-t-white/[0.09] bg-[#1A1A1D] shadow-[0_4px_20px_rgba(0,0,0,0.45)]">
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.04] px-4 py-2.5 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {viewMode === 'month' ? (
                 <div className="flex items-baseline gap-2">
-                  <h2 className="text-sm font-semibold text-[#DCE4EC]">
+                  <h2 className="text-sm font-medium tracking-tight text-[#EDEDED]">
                     {formatDayLabel(selectedDate)}
                   </h2>
-                  <span className="text-xs text-[#8B9BB0]">
+                  <span className="text-xs text-[#A1A1AA]">
                     {dayEvents.length}{' '}
                     {dayEvents.length === 1
                       ? t('calendar.block', 'block')
@@ -1223,25 +1223,25 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                     type="button"
                     onClick={() => stepWeek(-1)}
                     aria-label="Semana anterior"
-                    className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                    className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
                   >
                     <FiChevronLeft size={14} />
                   </button>
-                  <h2 className="text-xs sm:text-sm font-semibold text-[#DCE4EC] whitespace-nowrap">
+                  <h2 className="text-xs sm:text-sm font-semibold text-[#EDEDED] whitespace-nowrap">
                     {formatWeekRangeLabel(weekFrom, weekTo)}
                   </h2>
                   <button
                     type="button"
                     onClick={() => stepWeek(1)}
                     aria-label="Semana siguiente"
-                    className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                    className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
                   >
                     <FiChevronRight size={14} />
                   </button>
                   <button
                     type="button"
                     onClick={goToday}
-                    className="ml-1 rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-[11px] font-medium text-[#8B9BB0] hover:text-[#DCE4EC] hover:border-[#313D53] transition-colors cursor-pointer"
+                    className="ml-1 rounded-md bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.08] hover:text-[#EDEDED] transition-colors cursor-pointer"
                   >
                     {t('calendar.today', 'Today')}
                   </button>
@@ -1250,14 +1250,14 @@ export function CalendarView(_props: CalendarViewProps = {}) {
 
               {/* Barra de carga diaria para el día seleccionado */}
               <div
-                className="flex items-center gap-2 rounded-md border border-[#232B3B] bg-[#182030] px-2 py-0.5"
+                className="flex items-center gap-2 px-1 py-0.5"
                 title={`Carga del ${formatDayLabel(selectedDate)}: ${formatHoursMinutes(totalAgendaMinutes)} de 8h`}
               >
                 <FiClock size={11} className="text-[#FFC20D] shrink-0" />
-                <span className="font-mono text-[11px] font-semibold text-[#DCE4EC]">
+                <span className="font-mono text-[11px] font-semibold tracking-tighter tabular-nums text-[#EDEDED]">
                   {formatHoursMinutes(totalAgendaMinutes)}
                 </span>
-                <div className="hidden sm:block h-1.5 w-14 rounded-full bg-[#0D111A] overflow-hidden">
+                <div className="hidden sm:block h-1.5 w-14 rounded-full bg-white/[0.06] overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
@@ -1271,14 +1271,14 @@ export function CalendarView(_props: CalendarViewProps = {}) {
 
             <div className="flex items-center gap-2 shrink-0">
               {/* Toggle Mes | Semana */}
-              <div className="flex items-center gap-0.5 rounded-md border border-[#232B3B] bg-[#182030] p-0.5">
+              <div className="flex items-center gap-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('month')}
-                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     viewMode === 'month'
-                      ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                      : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
+                      ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                      : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                   }`}
                 >
                   Mes
@@ -1286,10 +1286,10 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                 <button
                   type="button"
                   onClick={() => setViewMode('week')}
-                  className={`rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     viewMode === 'week'
-                      ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                      : 'border border-transparent text-[#8B9BB0] hover:text-[#DCE4EC]'
+                      ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                      : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                   }`}
                 >
                   Semana
@@ -1300,16 +1300,16 @@ export function CalendarView(_props: CalendarViewProps = {}) {
               <button
                 type="button"
                 onClick={() => setUnscheduledOpen((v) => !v)}
-                className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                   unscheduledOpen
-                    ? 'border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#FFC20D]'
-                    : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:text-[#DCE4EC] hover:border-[#313D53]'
+                    ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                    : 'bg-white/[0.04] text-[#A1A1AA] hover:bg-white/[0.08] hover:text-[#EDEDED]'
                 }`}
                 title="Mostrar tareas pendientes sin agendar"
               >
                 <FiList size={12} />
                 <span className="hidden sm:inline">Sin agendar</span>
-                <span className="rounded-full bg-[#0D111A] px-1.5 text-[10px] font-mono tabular-nums text-[#DCE4EC]">
+                <span className="rounded-full bg-white/[0.06] px-1.5 text-[10px] font-mono tabular-nums text-[#EDEDED]">
                   {unscheduledTodos.length}
                 </span>
               </button>
@@ -1317,7 +1317,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
               <button
                 type="button"
                 onClick={() => startCreate(selectedDate, 9 * 60)}
-                className="flex items-center gap-1.5 rounded bg-[#FFC20D]/15 border border-[#FFC20D]/30 px-2.5 py-1 text-xs font-semibold text-[#FFC20D] transition-colors hover:bg-[#FFC20D]/25 cursor-pointer"
+                className="flex items-center gap-1.5 rounded-md bg-[#FFC20D]/15 px-2.5 py-1 text-xs font-semibold text-[#FFC20D] transition-colors hover:bg-[#FFC20D]/25 cursor-pointer"
                 title={t('calendar.addEvent', 'Add event')}
                 aria-label={t('calendar.addEvent', 'Add event')}
               >
@@ -1329,7 +1329,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
 
           {/* Barra compacta de etiquetas en vista Semana */}
           {viewMode === 'week' && tags.length > 0 && (
-            <div className="border-b border-[#232B3B] px-3 py-1.5 shrink-0 overflow-x-auto bg-[#0D111A]/40">
+            <div className="border-b border-white/[0.04] px-3 py-1.5 shrink-0 overflow-x-auto">
               <TagFilterChips
                 tags={tags}
                 activeIds={activeTagIds}
@@ -1389,11 +1389,13 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                     }`}
                   >
                     <div
-                      className={`flex w-14 shrink-0 items-center justify-end px-2 text-right text-xs tabular-nums ${
-                        inDay.length ? 'font-medium text-p2' : 'text-gray-500'
+                      className={`flex w-14 shrink-0 items-center justify-end px-2 text-right font-mono text-xs tracking-tight tabular-nums ${
+                        inDay.length ? 'font-medium text-p2' : 'text-[#A1A1AA]'
                       }`}
                     >
-                      {block.label}
+                      {block.label.split(':')[0]}
+                      <span className={inDay.length ? 'text-p2/60' : 'text-[#71717A]'}>:</span>
+                      {block.label.split(':')[1]}
                     </div>
                     <div className="flex min-w-0 flex-1 items-stretch">
                       {inDay.length === 0 ? (
@@ -1438,10 +1440,10 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                         ? `Marcar ${e.title} como pendiente`
                                         : `Marcar ${e.title} como completado`
                                     }
-                                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                                    className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
                                       e.completed
-                                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                                        : 'border-[#313D53] hover:border-[#FFC20D]'
+                                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                                        : 'border-[#3B3B42] hover:border-[#FFC20D]'
                                     }`}
                                   >
                                     {e.completed && <FiCheck size={9} strokeWidth={3} />}
@@ -1460,8 +1462,8 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                     </span>
                                   )}
                                   <span
-                                    className={`min-w-0 flex-1 break-words ${
-                                      e.completed ? 'line-through text-[#8B9BB0]' : ''
+                                    className={`min-w-0 flex-1 break-words transition-all duration-200 ${
+                                      e.completed ? 'line-through text-[#71717A]' : ''
                                     }`}
                                   >
                                     {e.title}
@@ -1469,7 +1471,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                   {e.reminderMinBefore != null && !e.completed && (
                                     <span
                                       title={formatReminderTooltip(e.reminderMinBefore)}
-                                      className="shrink-0 text-[#8B9BB0]"
+                                      className="shrink-0 text-[#A1A1AA]"
                                     >
                                       <FiBell size={11} />
                                     </span>
@@ -1508,8 +1510,8 @@ export function CalendarView(_props: CalendarViewProps = {}) {
             /* Vista Semanal (7 columnas Lun–Dom) */
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {/* Cabecera fija de los 7 días */}
-              <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-[#232B3B] bg-[#0D111A]/60 shrink-0 pr-1">
-                <div className="py-2 text-center font-mono text-[10px] text-[#8B9BB0]">Hora</div>
+              <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-[#2E2E33] bg-[#111112]/60 shrink-0 pr-1">
+                <div className="py-2 text-center font-mono text-[10px] text-[#A1A1AA]">Hora</div>
                 {weekDaysList.map((day) => {
                   const daySelected = day === selectedDate;
                   const dayIsToday = isToday(day);
@@ -1522,10 +1524,10 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                         setSelectedDate(day);
                         if (day.slice(0, 7) !== activeMonth) setActiveMonth(day.slice(0, 7));
                       }}
-                      className={`flex flex-col items-center justify-center gap-0.5 border-l border-[#232B3B]/60 py-1.5 px-1 transition-colors cursor-pointer ${
+                      className={`flex flex-col items-center justify-center gap-0.5 border-l border-[#2E2E33]/60 py-1.5 px-1 transition-colors cursor-pointer ${
                         daySelected
-                          ? 'bg-[#FFC20D]/10 text-[#DCE4EC]'
-                          : 'hover:bg-[#1C2436]/60 text-[#8B9BB0]'
+                          ? 'bg-[#FFC20D]/10 text-[#EDEDED]'
+                          : 'hover:bg-[#242429]/60 text-[#A1A1AA]'
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
@@ -1535,16 +1537,16 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                         <span
                           className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${
                             dayIsToday
-                              ? 'bg-[#FFC20D] text-[#0D111A]'
+                              ? 'bg-[#FFC20D] text-[#111112]'
                               : daySelected
-                                ? 'ring-1 ring-[#FFC20D]/60 text-[#DCE4EC]'
-                                : 'text-[#DCE4EC]'
+                                ? 'ring-1 ring-[#FFC20D]/60 text-[#EDEDED]'
+                                : 'text-[#EDEDED]'
                           }`}
                         >
                           {dayNumber(day)}
                         </span>
                       </div>
-                      <span className="font-mono text-[9px] text-[#8B9BB0]">
+                      <span className="font-mono text-[9px] tracking-tighter tabular-nums text-[#A1A1AA]">
                         {totalMin > 0 ? formatHoursMinutes(totalMin) : '—'}
                       </span>
                     </button>
@@ -1559,14 +1561,16 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                   style={{ height: 24 * WEEK_HOUR_HEIGHT }}
                 >
                   {/* Columna de horas */}
-                  <div className="flex flex-col bg-[#0D111A]/30">
+                  <div className="flex flex-col bg-[#111112]/30">
                     {hours.map((h) => (
                       <div
                         key={h.hour}
                         style={{ height: WEEK_HOUR_HEIGHT }}
-                        className="flex items-start justify-end border-b border-[#232B3B]/40 pr-2 pt-1 font-mono text-[10px] text-[#8B9BB0] tabular-nums"
+                        className="flex items-start justify-end border-b border-[#2E2E33]/40 pr-2 pt-1 font-mono text-xs tracking-tight text-[#A1A1AA] tabular-nums"
                       >
-                        {h.label}
+                        {h.label.split(':')[0]}
+                        <span className="text-[#71717A]">:</span>
+                        {h.label.split(':')[1]}
                       </div>
                     ))}
                   </div>
@@ -1582,7 +1586,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                     return (
                       <div
                         key={day}
-                        className={`relative border-l border-[#232B3B]/60 ${
+                        className={`relative border-l border-[#2E2E33]/60 ${
                           day === selectedDate ? 'bg-[#FFC20D]/[0.02]' : ''
                         }`}
                         style={{ height: 24 * WEEK_HOUR_HEIGHT }}
@@ -1615,10 +1619,10 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                 draggedTodoRef.current = null;
                                 if (task) scheduleTodoTask(task, day, h.startMin);
                               }}
-                              className={`border-b border-[#232B3B]/40 transition-colors cursor-pointer ${
+                              className={`border-b border-[#2E2E33]/40 transition-colors cursor-pointer ${
                                 isDropHere
                                   ? 'bg-[#FFC20D]/20 ring-1 ring-inset ring-[#FFC20D]/60'
-                                  : 'hover:bg-[#1C2436]/40'
+                                  : 'hover:bg-[#242429]/40'
                               }`}
                               title={`${formatDayLabel(day)} · ${h.label}`}
                             />
@@ -1668,7 +1672,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                 borderLeftColor: accentHex,
                               }}
                               title={`${formatHour(ev.startMin)} · ${ev.title}`}
-                              className={`group/ev absolute z-20 flex flex-col overflow-hidden rounded border border-[#232B3B] border-l-[3px] bg-[#1C2436]/95 px-1.5 py-0.5 text-left shadow-sm transition-colors hover:bg-[#232B3B] cursor-pointer ${
+                              className={`group/ev absolute z-20 flex flex-col overflow-hidden rounded border border-[#2E2E33] border-l-[3px] bg-[#242429]/95 px-1.5 py-0.5 text-left shadow-sm transition-colors hover:bg-[#2E2E33] cursor-pointer ${
                                 ev.completed ? 'opacity-65' : ''
                               }`}
                             >
@@ -1685,23 +1689,25 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                         ? `Marcar ${ev.title} como pendiente`
                                         : `Marcar ${ev.title} como completado`
                                     }
-                                    className={`flex h-3 w-3 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                                    className={`flex h-3 w-3 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
                                       ev.completed
-                                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                                        : 'border-[#313D53] hover:border-[#FFC20D]'
+                                        ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                                        : 'border-[#3B3B42] hover:border-[#FFC20D]'
                                     }`}
                                   >
                                     {ev.completed && <FiCheck size={8} strokeWidth={3} />}
                                   </button>
-                                  <span className="font-mono text-[9px] text-[#8B9BB0] tabular-nums">
-                                    {formatHour(ev.startMin)}
+                                  <span className="font-mono text-[10px] tracking-tight text-[#A1A1AA] tabular-nums">
+                                    {formatHour(ev.startMin).split(':')[0]}
+                                    <span className="text-[#71717A]">:</span>
+                                    {formatHour(ev.startMin).split(':')[1]}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                   {ev.reminderMinBefore != null && !ev.completed && (
                                     <span
                                       title={formatReminderTooltip(ev.reminderMinBefore)}
-                                      className="text-[#8B9BB0]"
+                                      className="text-[#A1A1AA]"
                                     >
                                       <FiBell size={11} />
                                     </span>
@@ -1713,15 +1719,15 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                                       removeEvent(ev.id);
                                     }}
                                     aria-label={`Delete ${ev.title}`}
-                                    className="opacity-0 group-hover/ev:opacity-100 text-[#8B9BB0] hover:text-danger transition-opacity"
+                                    className="opacity-0 group-hover/ev:opacity-100 text-[#A1A1AA] hover:text-danger transition-opacity"
                                   >
                                     <FiTrash2 size={9} />
                                   </button>
                                 </div>
                               </div>
                               <p
-                                className={`truncate text-[11px] font-medium leading-tight ${
-                                  ev.completed ? 'line-through text-[#8B9BB0]' : 'text-[#DCE4EC]'
+                                className={`truncate text-[11px] font-medium leading-tight transition-all duration-200 ${
+                                  ev.completed ? 'line-through text-[#71717A]' : 'text-[#EDEDED]'
                                 }`}
                               >
                                 {ev.title}
@@ -1740,12 +1746,12 @@ export function CalendarView(_props: CalendarViewProps = {}) {
 
         {/* Panel lateral colapsable "Sin agendar" (To-Do -> Calendario) */}
         {unscheduledOpen && (
-          <aside className="flex max-h-60 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] lg:max-h-none lg:w-72">
-            <header className="flex items-center justify-between border-b border-[#232B3B] bg-[#0D111A]/80 px-3.5 py-2 shrink-0">
+          <aside className="flex max-h-60 w-full shrink-0 flex-col overflow-hidden rounded-xl border border-[#2E2E33] border-t-white/[0.09] bg-[#1A1A1D] shadow-[0_4px_20px_rgba(0,0,0,0.45)] lg:max-h-none lg:w-72">
+            <header className="flex items-center justify-between border-b border-white/[0.04] px-3.5 py-2.5 shrink-0">
               <div className="flex items-center gap-1.5">
                 <FiCheckSquare size={13} className="text-[#FFC20D]" />
-                <h2 className="text-xs font-semibold text-[#DCE4EC]">Sin agendar</h2>
-                <span className="rounded bg-[#182030] px-1.5 py-0.5 font-mono text-[10px] text-[#8B9BB0]">
+                <h2 className="text-xs font-semibold text-[#EDEDED]">Sin agendar</h2>
+                <span className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
                   {unscheduledTodos.length}
                 </span>
               </div>
@@ -1753,19 +1759,19 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                 type="button"
                 onClick={() => setUnscheduledOpen(false)}
                 aria-label="Ocultar tareas sin agendar"
-                className="rounded p-0.5 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                className="rounded p-0.5 text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiX size={13} />
               </button>
             </header>
 
-            <div className="border-b border-[#232B3B]/60 px-3 py-1.5 text-[10px] text-[#8B9BB0]">
+            <div className="border-b border-white/[0.04] px-3.5 py-2 text-[10px] text-[#A1A1AA]">
               Arrastra a un bloque horario o agenda en {formatDayLabel(selectedDate)}.
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-2 space-y-1.5">
+            <div className="min-h-0 flex-1 overflow-y-auto p-2 divide-y divide-white/[0.03]">
               {unscheduledTodos.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#8B9BB0]">
+                <div className="py-8 text-center text-xs text-[#A1A1AA]">
                   Todas tus tareas pendientes están agendadas.
                 </div>
               ) : (
@@ -1784,11 +1790,11 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                         draggedTodoRef.current = null;
                         setDropTarget(null);
                       }}
-                      className="group flex items-center gap-2 rounded-lg border border-[#232B3B] bg-[#0D111A]/70 px-2.5 py-2 text-xs transition-colors hover:border-[#313D53] hover:bg-[#1C2436] cursor-grab active:cursor-grabbing"
+                      className="group flex items-center gap-2 rounded-md px-2.5 py-2.5 text-xs transition-colors hover:bg-white/[0.03] cursor-grab active:cursor-grabbing"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium text-[#DCE4EC]">{todo.text}</p>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#8B9BB0]">
+                        <p className="truncate font-medium text-[#EDEDED]">{todo.text}</p>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[#A1A1AA]">
                           <span className="font-mono">{estMins}m</span>
                           {todo.tabName && (
                             <>
@@ -1805,7 +1811,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                         }
                         title={`Agendar en ${formatDayLabel(selectedDate)}`}
                         aria-label={`Agendar ${todo.text}`}
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#232B3B] bg-[#182030] text-[#8B9BB0] transition-colors hover:border-[#FFC20D]/40 hover:bg-[#FFC20D]/15 hover:text-[#FFC20D] cursor-pointer"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.04] text-[#A1A1AA] transition-colors hover:bg-[#FFC20D]/15 hover:text-[#FFC20D] cursor-pointer"
                       >
                         <FiPlus size={12} />
                       </button>
@@ -1825,11 +1831,11 @@ export function CalendarView(_props: CalendarViewProps = {}) {
           onClick={() => setEditor(null)}
         >
           <div
-            className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] shadow-[0_16px_48px_rgba(0,0,0,0.65)]"
+            className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-[#2E2E33] bg-[#1A1A1D] shadow-[0_16px_48px_rgba(0,0,0,0.65)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#232B3B] bg-[#0D111A]/80 px-4 py-2.5 select-none">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-[#DCE4EC]">
+            <div className="flex items-center justify-between border-b border-[#2E2E33] bg-[#111112]/80 px-4 py-2.5 select-none">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-[#EDEDED]">
                 <FiCalendar size={15} className="text-[#FFC20D]" />
                 <span>
                   {editor.mode === 'edit'
@@ -1840,7 +1846,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
               <button
                 type="button"
                 onClick={() => setEditor(null)}
-                className="rounded p-0.5 text-[#8B9BB0] transition-colors hover:bg-danger/10 hover:text-danger leading-none cursor-pointer"
+                className="rounded p-0.5 text-[#A1A1AA] transition-colors hover:bg-danger/10 hover:text-danger leading-none cursor-pointer"
                 title={t('calendar.cancel', 'Cancel')}
                 aria-label={t('calendar.cancel', 'Cancel')}
               >
@@ -1855,18 +1861,18 @@ export function CalendarView(_props: CalendarViewProps = {}) {
               }}
               className="flex flex-col gap-3 p-4"
             >
-              <div className="flex flex-col gap-2 rounded-lg border border-[#232B3B] bg-[#0D111A]/60 px-3 py-2 text-xs">
+              <div className="flex flex-col gap-2 rounded-lg border border-[#2E2E33] bg-[#111112]/60 px-3 py-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#8B9BB0]">{formatDayLabel(editor.date)}</span>
+                  <span className="text-[#A1A1AA]">{formatDayLabel(editor.date)}</span>
                   <div className="flex items-center gap-1.5">
-                    <label htmlFor="event-start-min" className="text-[#8B9BB0]">
+                    <label htmlFor="event-start-min" className="text-[#A1A1AA]">
                       {t('calendar.widget.startTime', 'Inicio')}
                     </label>
                     <select
                       id="event-start-min"
                       value={editor.startMin}
                       onChange={(e) => setEditor({ ...editor, startMin: Number(e.target.value) })}
-                      className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs tabular-nums text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
+                      className="rounded border border-[#2E2E33] bg-[#242429] px-2 py-0.5 text-xs tabular-nums text-[#EDEDED] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
                     >
                       {editorStartOptions.map((startMin) => (
                         <option key={startMin} value={startMin}>
@@ -1877,10 +1883,10 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-[#232B3B]/60 pt-2">
+                <div className="flex items-center justify-between gap-2 border-t border-[#2E2E33]/60 pt-2">
                   <label
                     htmlFor="event-reminder-select"
-                    className="flex items-center gap-1 text-[#8B9BB0]"
+                    className="flex items-center gap-1 text-[#A1A1AA]"
                   >
                     <FiBell size={11} className="text-[#FFC20D]" />
                     <span>Recordatorio</span>
@@ -1893,7 +1899,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                       if (val !== null) requestReminderPermissionIfNeeded();
                       setEditor({ ...editor, reminderMinBefore: val });
                     }}
-                    className="rounded border border-[#232B3B] bg-[#1C2436] px-2 py-0.5 text-xs text-[#DCE4EC] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
+                    className="rounded border border-[#2E2E33] bg-[#242429] px-2 py-0.5 text-xs text-[#EDEDED] [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#FFC20D] cursor-pointer"
                   >
                     {REMINDER_OPTIONS.map((opt) => (
                       <option key={String(opt.value)} value={opt.value ?? ''}>
@@ -1905,7 +1911,7 @@ export function CalendarView(_props: CalendarViewProps = {}) {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="event-title-input" className="text-xs font-medium text-[#DCE4EC]">
+                <label htmlFor="event-title-input" className="text-xs font-medium text-[#EDEDED]">
                   {t('calendar.blockTitle', 'Block title')}
                 </label>
                 <input
@@ -1915,12 +1921,12 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                   value={editor.title}
                   onChange={(e) => setEditor({ ...editor, title: e.target.value })}
                   placeholder={t('calendar.blockTitle', 'Block title')}
-                  className="w-full rounded border border-[#232B3B] bg-[#1C2436] px-3 py-1.5 text-sm text-[#DCE4EC] placeholder-[#8B9BB0]/50 focus:outline-none focus:ring-1 focus:ring-[#FFC20D]"
+                  className="w-full rounded border border-[#2E2E33] bg-[#242429] px-3 py-1.5 text-sm text-[#EDEDED] placeholder-[#A1A1AA]/50 focus:outline-none focus:ring-1 focus:ring-[#FFC20D]"
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-[#DCE4EC]">
+                <span className="text-xs font-medium text-[#EDEDED]">
                   {t('calendar.addTag', 'Add a tag')}
                 </span>
                 <TagPicker
@@ -1935,17 +1941,17 @@ export function CalendarView(_props: CalendarViewProps = {}) {
                 />
               </div>
 
-              <div className="mt-2 flex items-center justify-end gap-2 border-t border-[#232B3B] pt-3">
+              <div className="mt-2 flex items-center justify-end gap-2 border-t border-[#2E2E33] pt-3">
                 <button
                   type="button"
                   onClick={() => setEditor(null)}
-                  className="rounded px-3 py-1.5 text-xs text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                  className="rounded px-3 py-1.5 text-xs text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
                 >
                   {t('calendar.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
-                  className="rounded bg-[#FFC20D] px-4 py-1.5 text-xs font-semibold text-[#0D111A] transition-colors hover:bg-[#E6AD05] cursor-pointer"
+                  className="rounded bg-[#FFC20D] px-4 py-1.5 text-xs font-semibold text-[#111112] transition-colors hover:bg-[#E6AD05] cursor-pointer"
                 >
                   {editor.mode === 'edit' ? t('calendar.save', 'Save') : t('calendar.add', 'Add')}
                 </button>

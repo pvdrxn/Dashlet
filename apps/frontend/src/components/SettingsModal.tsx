@@ -45,26 +45,26 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-lg rounded-2xl border border-[#232B3B] bg-[#141A26] shadow-2xl overflow-hidden flex flex-col"
+        className="relative w-full max-w-lg rounded-2xl border border-[#2E2E33] bg-[#1A1A1D] shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
         style={{
           boxShadow: '0 24px 60px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.05)',
         }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#232B3B] bg-[#0D111A]/80">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#2E2E33] bg-[#111112]/80">
           <div>
-            <h2 className="text-sm font-semibold text-[#DCE4EC] tracking-wide">
+            <h2 className="text-sm font-semibold text-[#EDEDED] tracking-wide">
               {t('settings.title', 'Ajustes y Preferencias')}
             </h2>
-            <p className="text-xs text-[#8B9BB0] mt-0.5">
+            <p className="text-xs text-[#A1A1AA] mt-0.5">
               Configura el entorno de trabajo de Dashlet
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#DCE4EC] hover:bg-[#232B3B] transition-colors cursor-pointer"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#2E2E33] transition-colors cursor-pointer"
             title="Cerrar"
           >
             <FiX size={15} />
@@ -74,28 +74,28 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         {/* Content */}
         <div className="p-5 flex flex-col gap-5 max-h-[70vh] overflow-y-auto">
           {/* Theme Section */}
-          <div className="rounded-xl border border-[#232B3B] bg-[#0D111A]/50 p-4">
+          <div className="rounded-xl border border-[#2E2E33] bg-[#111112]/50 p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#FFC20D]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2E2E33] bg-[#242429] text-[#FFC20D]">
                   {theme === 'dark' ? <FiMoon size={16} /> : <FiSun size={16} />}
                 </span>
                 <div>
-                  <h3 className="text-xs font-medium text-[#DCE4EC]">Tema de Interfaz</h3>
-                  <p className="text-[11px] text-[#8B9BB0]">
+                  <h3 className="text-xs font-medium text-[#EDEDED]">Tema de Interfaz</h3>
+                  <p className="text-[11px] text-[#A1A1AA]">
                     Alterna entre modo oscuro técnico y claro
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center rounded-lg border border-[#232B3B] p-0.5 bg-[#182030]">
+              <div className="flex items-center rounded-lg border border-[#2E2E33] p-0.5 bg-[#242429]">
                 <button
                   type="button"
                   onClick={() => toggleTheme('dark')}
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
                     theme === 'dark'
-                      ? 'bg-[#FFC20D] text-[#0D111A] font-medium shadow-sm'
-                      : 'text-[#8B9BB0] hover:text-[#DCE4EC]'
+                      ? 'bg-[#FFC20D] text-[#111112] font-medium shadow-sm'
+                      : 'text-[#A1A1AA] hover:text-[#EDEDED]'
                   }`}
                 >
                   <FiMoon size={12} />
@@ -106,8 +106,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   onClick={() => toggleTheme('light')}
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer ${
                     theme === 'light'
-                      ? 'bg-[#FFC20D] text-[#0D111A] font-medium shadow-sm'
-                      : 'text-[#8B9BB0] hover:text-[#DCE4EC]'
+                      ? 'bg-[#FFC20D] text-[#111112] font-medium shadow-sm'
+                      : 'text-[#A1A1AA] hover:text-[#EDEDED]'
                   }`}
                 >
                   <FiSun size={12} />
@@ -118,16 +118,16 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           </div>
 
           {/* Language Section */}
-          <div className="rounded-xl border border-[#232B3B] bg-[#0D111A]/50 p-4 space-y-3">
+          <div className="rounded-xl border border-[#2E2E33] bg-[#111112]/50 p-4 space-y-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#2E2E33] bg-[#242429] text-[#A1A1AA]">
                 <FiGlobe size={16} />
               </span>
               <div>
-                <h3 className="text-xs font-medium text-[#DCE4EC]">
+                <h3 className="text-xs font-medium text-[#EDEDED]">
                   {t('settings.preferencesTab.language.title', 'Idioma')}
                 </h3>
-                <p className="text-[11px] text-[#8B9BB0]">
+                <p className="text-[11px] text-[#A1A1AA]">
                   {t('settings.preferencesTab.language.selectLanguageDesc', 'Selecciona el idioma del espacio de trabajo')}
                 </p>
               </div>
@@ -143,13 +143,13 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     onClick={() => changeLanguage(lang.code as SupportedLanguage)}
                     className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-[#FFC20D]/40 bg-[#FFC20D]/15 text-[#DCE4EC]'
-                        : 'border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:border-[#313D53] hover:text-[#DCE4EC]'
+                        ? 'border-[#FFC20D]/40 bg-[#FFC20D]/15 text-[#EDEDED]'
+                        : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:border-[#3B3B42] hover:text-[#EDEDED]'
                     }`}
                   >
                     <div className="flex flex-col">
                       <span className="text-xs font-medium">{lang.nativeName}</span>
-                      <span className="text-[10px] text-[#8B9BB0]/70">{lang.name}</span>
+                      <span className="text-[10px] text-[#A1A1AA]/70">{lang.name}</span>
                     </div>
                     {isSelected && <FiCheck className="text-[#FFC20D]" size={14} />}
                   </button>
@@ -159,16 +159,16 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           </div>
 
           {/* Keyboard Shortcuts Reference */}
-          <div className="rounded-xl border border-[#232B3B] bg-[#0D111A]/50 p-4 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#DCE4EC]">
+          <div className="rounded-xl border border-[#2E2E33] bg-[#111112]/50 p-4 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
               <FiCommand size={14} className="text-[#FFC20D]" />
               <span>Atajos de teclado</span>
             </div>
 
             <div className="space-y-1.5 text-xs">
               <div className="flex items-center justify-between py-1">
-                <span className="text-[#8B9BB0]">Cerrar ventana / Ajustes</span>
-                <kbd className="px-1.5 py-0.5 rounded text-[10px] bg-[#1C2436] border border-[#232B3B] text-[#DCE4EC] font-mono">
+                <span className="text-[#A1A1AA]">Cerrar ventana / Ajustes</span>
+                <kbd className="px-1.5 py-0.5 rounded text-[10px] bg-[#242429] border border-[#2E2E33] text-[#EDEDED] font-mono">
                   Esc
                 </kbd>
               </div>

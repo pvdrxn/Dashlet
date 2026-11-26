@@ -169,11 +169,19 @@ function extractActiveTodoTab(config: Record<string, unknown> | undefined): {
   return { tabs: [], activeTabId: 'default', items, hasTabs: false };
 }
 
-function urgencyDotClass(urgency?: 1 | 2 | 3): string {
-  if (urgency === 3) return 'bg-[#e2703f]';
-  if (urgency === 2) return 'bg-[#FFC20D]';
-  if (urgency === 1) return 'bg-[#868e9a]';
-  return 'bg-[#313D53]';
+function DimColon({ text }: { text: string }) {
+  const parts = text.split(':');
+  if (parts.length < 2) return <>{text}</>;
+  return (
+    <>
+      {parts.map((part, idx) => (
+        <span key={idx}>
+          {idx > 0 && <span className="text-[#71717A]">:</span>}
+          {part}
+        </span>
+      ))}
+    </>
+  );
 }
 
 export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewProps) {
@@ -962,46 +970,50 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
       : formatMMSS(timerCfg.remainingSeconds);
 
   return (
-    <div className="h-full w-full bg-[#0D111A] text-[#DCE4EC] pl-4 pr-8 py-6 flex flex-col overflow-hidden select-none font-sans">
-      {/* Cabecera Superior: Status Bar del Día */}
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-4 shrink-0">
-        <div className="flex flex-wrap items-center gap-4 min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-[#DCE4EC]">
+    <div className="h-full w-full bg-[#111112] text-[#EDEDED] pl-4 pr-8 py-6 flex flex-col overflow-hidden select-none font-sans">
+      {/* Cabecera Superior: Status Bar del Día (Flush sobre #111112) */}
+      <header className="mb-5 pb-4 border-b border-white/[0.04] flex flex-wrap items-center justify-between gap-4 shrink-0">
+        <div className="flex flex-wrap items-baseline gap-6 min-w-0">
+          <h1 className="text-lg font-semibold tracking-tight text-[#F4F4F5]">
             {naturalDateLabel}
           </h1>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Píldora 1: Foco acumulado hoy */}
-            <div className="bg-[#141A26] border border-[#232B3B] px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs">
-              <FiClock size={14} className="text-[#FFC20D] shrink-0" />
-              <span className="text-[#8B9BB0]">Foco hoy:</span>
-              <span className="font-semibold text-[#DCE4EC] tabular-nums">
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            {/* Indicador 1: Foco acumulado hoy */}
+            <div className="flex items-center gap-1.5">
+              <FiClock size={13} className="text-[#FFC20D] shrink-0" />
+              <span className="font-normal text-[#A1A1AA]">Foco hoy</span>
+              <span className="font-mono font-semibold text-[#EDEDED] tracking-tighter tabular-nums">
                 {formatDurationMinutes(focusMinutesToday)}
               </span>
             </div>
 
-            {/* Píldora 2: Tareas de hoy */}
-            <div className="bg-[#141A26] border border-[#232B3B] px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs">
-              <FiCheckCircle size={14} className="text-emerald-400 shrink-0" />
-              <span className="font-semibold text-[#DCE4EC] tabular-nums">
+            <span className="h-3 w-px bg-white/[0.08]" aria-hidden="true" />
+
+            {/* Indicador 2: Tareas de hoy */}
+            <div className="flex items-center gap-1.5">
+              <FiCheckCircle size={13} className="text-emerald-400 shrink-0" />
+              <span className="font-mono font-semibold text-[#EDEDED] tracking-tighter tabular-nums">
                 {todoCompletedCount} / {todoData.items.length}
               </span>
-              <span className="text-[#8B9BB0]">completadas</span>
+              <span className="font-normal text-[#A1A1AA]">tareas</span>
             </div>
 
-            {/* Píldora 3: Hábitos de hoy */}
-            <div className="bg-[#141A26] border border-[#232B3B] px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs">
-              <LuFlame size={14} className="text-[#FFC20D] shrink-0" />
-              <span className="font-semibold text-[#DCE4EC] tabular-nums">
+            <span className="h-3 w-px bg-white/[0.08]" aria-hidden="true" />
+
+            {/* Indicador 3: Hábitos de hoy */}
+            <div className="flex items-center gap-1.5">
+              <LuFlame size={13} className="text-[#FFC20D] shrink-0" />
+              <span className="font-mono font-semibold text-[#EDEDED] tracking-tighter tabular-nums">
                 {habitsSummary.completedToday} / {habitsSummary.scheduledToday}
               </span>
-              <span className="text-[#8B9BB0]">cumplidos</span>
+              <span className="font-normal text-[#A1A1AA]">hábitos</span>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Cuerpo Central de 3 Columnas */}
+      {/* Cuerpo Central de 3 Columnas (Un solo nivel de caja: la columna) */}
       {loadingWidgets ? (
         <div className="flex flex-1 items-center justify-center">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#FFC20D]/20 border-t-[#FFC20D]" />
@@ -1009,19 +1021,19 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
       ) : (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-6 overflow-y-auto lg:overflow-hidden">
           {/* COLUMNA 1: Foco y Tareas de Hoy */}
-          <section className="bg-[#141A26] rounded-xl border border-[#232B3B] p-4 flex flex-col h-full min-h-0">
-            <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
-              <h2 className="text-sm font-semibold text-[#DCE4EC]">Tareas y Foco de Hoy</h2>
+          <section className="bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col h-full min-h-0">
+            <div className="mb-4 flex items-center justify-between gap-2 shrink-0">
+              <h2 className="text-sm font-medium tracking-tight text-[#EDEDED]">Tareas y Foco de Hoy</h2>
               <div className="flex items-center gap-1.5 min-w-0">
                 {todoData.hasTabs && todoData.tabs.length > 0 && (
                   <select
                     value={todoData.activeTabId}
                     onChange={(e) => handleSelectTodoTab(e.target.value)}
                     aria-label="Seleccionar lista de tareas"
-                    className="max-w-[140px] truncate rounded-md border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] font-medium text-[#DCE4EC] [color-scheme:dark] outline-none focus:border-[#FFC20D]/50 cursor-pointer"
+                    className="max-w-[140px] truncate rounded-md bg-white/[0.04] hover:bg-white/[0.07] px-2 py-1 text-[11px] font-medium text-[#EDEDED] [color-scheme:dark] outline-none transition-colors cursor-pointer"
                   >
                     {todoData.tabs.map((tab) => (
-                      <option key={tab.id} value={tab.id}>
+                      <option key={tab.id} value={tab.id} className="bg-[#1A1A1D] text-[#EDEDED]">
                         {tab.name}
                       </option>
                     ))}
@@ -1030,7 +1042,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                 <button
                   type="button"
                   onClick={() => navigate('zen')}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#232B3B] bg-[#1C2436] px-2.5 py-1 text-[11px] font-medium text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
                   <span>Modo Zen</span>
                   <FiArrowUpRight size={12} />
@@ -1038,26 +1050,24 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               </div>
             </div>
 
-            {/* Temporizador Compacto */}
-            <div className="mb-3.5 rounded-xl border border-[#232B3B] bg-[#0D111A]/65 p-3.5 shrink-0">
+            {/* Temporizador Compacto (flota sobre #1A1A1D, sin caja anidada) */}
+            <div className="mb-3 pb-4 border-b border-white/[0.05] shrink-0">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-2 mb-1.5">
                     <span
-                      className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                        timerCfg.phase === 'break'
-                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                          : 'bg-[#FFC20D]/15 text-[#FFC20D] border border-[#FFC20D]/30'
+                      className={`text-[11px] font-medium ${
+                        timerCfg.phase === 'break' ? 'text-emerald-400' : 'text-[#FFC20D]'
                       }`}
                     >
                       {timerCfg.phase === 'break' ? 'Descanso' : 'Enfoque'}
                     </span>
                     {timerCfg.state === 'running' && (
-                      <span className="h-2 w-2 rounded-full bg-[#FFC20D] animate-pulse" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#FFC20D] animate-pulse" />
                     )}
                   </div>
-                  <div className="font-mono text-3xl font-bold text-[#DCE4EC] tabular-nums leading-none">
-                    {timerDisplay}
+                  <div className="font-mono text-3xl font-semibold tracking-tighter text-[#EDEDED] tabular-nums leading-none">
+                    <DimColon text={timerDisplay} />
                   </div>
                 </div>
 
@@ -1070,7 +1080,9 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     }}
                     title={timerCfg.state === 'running' ? 'Pausar' : 'Iniciar'}
                     aria-label={timerCfg.state === 'running' ? 'Pausar' : 'Iniciar'}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFC20D] text-[#0D111A] hover:bg-[#E6AD05] transition-colors cursor-pointer"
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFC20D] text-[#111112] hover:bg-[#E6AD05] active:scale-[0.96] transition-all duration-100 cursor-pointer ${
+                      timerCfg.state === 'running' ? 'shadow-[0_0_20px_rgba(255,194,13,0.2)]' : ''
+                    }`}
                   >
                     {timerCfg.state === 'running' ? (
                       <FiPause size={15} />
@@ -1086,7 +1098,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     }}
                     title="Reiniciar"
                     aria-label="Reiniciar"
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#DCE4EC] hover:border-[#313D53] transition-colors cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.04] text-[#A1A1AA] hover:bg-white/[0.08] hover:text-[#EDEDED] transition-colors cursor-pointer"
                   >
                     <FiRotateCcw size={14} />
                   </button>
@@ -1094,10 +1106,10 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               </div>
 
               {timerCfg.linkedTaskName && (
-                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-[#232B3B] bg-[#141A26] px-2.5 py-1.5 text-xs">
+                <div className="mt-3 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <FiLink size={12} className="text-[#FFC20D] shrink-0" />
-                    <span className="truncate font-medium text-[#DCE4EC]">
+                    <span className="truncate font-medium text-[#EDEDED]">
                       {timerCfg.linkedTaskName}
                     </span>
                   </div>
@@ -1109,7 +1121,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     }}
                     title="Desvincular tarea"
                     aria-label="Desvincular tarea"
-                    className="text-[#8B9BB0] hover:text-[#DCE4EC] shrink-0 cursor-pointer"
+                    className="text-[#A1A1AA] hover:text-[#EDEDED] shrink-0 cursor-pointer"
                   >
                     <FiX size={12} />
                   </button>
@@ -1118,34 +1130,34 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
             </div>
 
             {/* Lista de Tareas de Hoy */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-1">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 divide-y divide-white/[0.03]">
               {todoData.items.length === 0 ? (
-                <div className="flex h-full min-h-[120px] items-center justify-center text-xs text-[#8B9BB0]">
+                <div className="flex h-full min-h-[120px] items-center justify-center text-xs text-[#A1A1AA]">
                   Sin tareas en la lista activa
                 </div>
               ) : (
                 todoData.items.map((item) => (
                   <div
                     key={item.id}
-                    className="group flex items-center gap-2.5 rounded-lg border border-transparent px-2 py-1.5 hover:border-[#232B3B] hover:bg-[#1C2436]/70 transition-colors"
+                    className="group flex items-center gap-2.5 rounded-md px-2 py-2.5 hover:bg-white/[0.03] transition-colors"
                   >
                     <button
                       type="button"
                       onClick={() => handleToggleTodo(item.id)}
                       aria-label={`Marcar "${item.text}"`}
                       aria-pressed={item.completed}
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
                         item.completed
-                          ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                          : 'border-[#313D53] bg-[#0D111A] hover:border-[#8B9BB0]'
+                          ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                          : 'border-[#3B3B42] bg-transparent hover:border-[#A1A1AA]'
                       }`}
                     >
                       {item.completed && <FiCheck size={11} strokeWidth={3} />}
                     </button>
 
                     <span
-                      className={`min-w-0 flex-1 truncate text-xs ${
-                        item.completed ? 'line-through text-[#8B9BB0]/60' : 'text-[#DCE4EC]'
+                      className={`min-w-0 flex-1 truncate text-xs transition-all duration-200 ${
+                        item.completed ? 'line-through text-[#71717A]' : 'text-[#EDEDED]'
                       }`}
                     >
                       {item.text}
@@ -1158,7 +1170,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                           onClick={() => handleLinkAndStartTodo(item)}
                           title="Vincular e iniciar temporizador"
                           aria-label={`Iniciar foco en ${item.text}`}
-                          className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] hover:bg-[#141A26] hover:text-[#FFC20D] transition-colors cursor-pointer"
+                          className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FFC20D] transition-colors cursor-pointer"
                         >
                           <FiPlay size={11} />
                         </button>
@@ -1168,7 +1180,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                         onClick={() => handleDeleteTodo(item.id)}
                         title="Eliminar tarea"
                         aria-label={`Eliminar ${item.text}`}
-                        className="flex h-6 w-6 items-center justify-center rounded text-[#8B9BB0] hover:bg-red-500/15 hover:text-red-400 transition-colors cursor-pointer"
+                        className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] hover:bg-red-500/15 hover:text-red-400 transition-colors cursor-pointer"
                       >
                         <FiTrash2 size={11} />
                       </button>
@@ -1178,27 +1190,28 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               )}
             </div>
 
-            {/* Input rápido al pie de la lista */}
+            {/* Input rápido flush al pie de la lista */}
             <form
               onSubmit={handleQuickAddTask}
-              className="mt-3 pt-3 border-t border-[#232B3B] shrink-0"
+              className="mt-2 pt-2.5 border-t border-white/[0.05] flex items-center gap-2 shrink-0"
             >
+              <FiPlus size={14} className="text-[#A1A1AA]/60 shrink-0" />
               <input
                 type="text"
                 value={quickTaskText}
                 onChange={(e) => setQuickTaskText(e.target.value)}
                 placeholder="Añadir tarea para hoy (Enter)..."
                 aria-label="Añadir tarea para hoy"
-                className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-2 text-xs text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none focus:border-[#FFC20D]/60 transition-colors"
+                className="w-full bg-transparent py-1 text-xs text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none focus:placeholder-[#A1A1AA]/70 transition-colors"
               />
             </form>
           </section>
 
           {/* COLUMNA 2: Agenda y Línea de Tiempo de Hoy */}
-          <section className="bg-[#141A26] rounded-xl border border-[#232B3B] p-4 flex flex-col h-full min-h-0">
-            <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
-              <h2 className="text-sm font-semibold text-[#DCE4EC]">Agenda de Hoy</h2>
-              <div className="flex items-center gap-1.5">
+          <section className="bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col h-full min-h-0">
+            <div className="mb-4 flex items-center justify-between gap-2 shrink-0">
+              <h2 className="text-sm font-medium tracking-tight text-[#EDEDED]">Agenda de Hoy</h2>
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -1207,14 +1220,14 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   }}
                   title="Nuevo evento para hoy"
                   aria-label="Nuevo evento para hoy"
-                  className="flex h-7 w-7 items-center justify-center rounded-md border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-white/[0.05] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
                   <FiPlus size={14} />
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('calendar')}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#232B3B] bg-[#1C2436] px-2.5 py-1 text-[11px] font-medium text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
                   <span>Ver Calendario Completo</span>
                   <FiArrowUpRight size={12} />
@@ -1222,8 +1235,8 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               </div>
             </div>
 
-            {/* Destacado de Próximo Evento */}
-            <div className="mb-3.5 shrink-0">
+            {/* Destacado de Próximo Evento (flota con acento lateral, sin caja cerrada) */}
+            <div className="mb-3 pb-4 border-b border-white/[0.05] shrink-0">
               {featuredEvent ? (
                 (() => {
                   const tag = featuredEvent.event.tagId
@@ -1237,24 +1250,22 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
 
                   return (
                     <div
-                      className="rounded-xl border border-[#232B3B] bg-[#0D111A]/75 p-3.5 border-l-4"
+                      className="pl-3.5 py-1 border-l-2"
                       style={{ borderLeftColor: accentColor }}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span
-                          className={`inline-flex items-center rounded px-2 py-0.5 text-[10px] font-semibold ${
-                            featuredEvent.isRunning
-                              ? 'bg-[#FFC20D]/20 text-[#FFC20D]'
-                              : 'bg-[#1C2436] text-[#DCE4EC]'
+                          className={`text-[11px] font-semibold ${
+                            featuredEvent.isRunning ? 'text-[#FFC20D]' : 'text-[#A1A1AA]'
                           }`}
                         >
                           {featuredEvent.statusLabel}
                         </span>
-                        <span className="font-mono text-[11px] text-[#8B9BB0]">
-                          {formatHour(featuredEvent.event.startMin)} – {formatHour(endMin)}
+                        <span className="font-mono text-xs text-[#A1A1AA] tracking-tight tabular-nums">
+                          <DimColon text={formatHour(featuredEvent.event.startMin)} /> – <DimColon text={formatHour(endMin)} />
                         </span>
                       </div>
-                      <p className="truncate text-sm font-semibold text-[#DCE4EC]">
+                      <p className="truncate text-sm font-semibold text-[#EDEDED]">
                         {featuredEvent.event.title}
                       </p>
                       {tag && (
@@ -1272,7 +1283,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   );
                 })()
               ) : (
-                <div className="rounded-xl border border-[#232B3B] bg-[#0D111A]/50 px-4 py-4 text-center text-xs text-[#8B9BB0]">
+                <div className="py-3 text-xs text-[#A1A1AA]">
                   {todayEvents.length === 0
                     ? 'Sin eventos programados para hoy'
                     : 'Todos los eventos de hoy han finalizado'}
@@ -1281,89 +1292,89 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
             </div>
 
             {/* Línea de tiempo cronológica vertical (siguientes eventos sin duplicar el de turno) */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1 divide-y divide-white/[0.03]">
               {todayEvents
                 .filter((ev) => ev.id !== featuredEvent?.event.id)
                 .map((ev) => {
-                const tag = ev.tagId ? tagMap.get(ev.tagId) : undefined;
-                const accentColor = tagColorHex(tag?.color) ?? '#868e9a';
-                const endMin = Math.min(1440, ev.startMin + ev.durationMin);
-                const isPast = ev.startMin + ev.durationMin <= nowMin;
+                  const tag = ev.tagId ? tagMap.get(ev.tagId) : undefined;
+                  const accentColor = tagColorHex(tag?.color) ?? '#868e9a';
+                  const endMin = Math.min(1440, ev.startMin + ev.durationMin);
+                  const isPast = ev.startMin + ev.durationMin <= nowMin;
 
-                return (
-                  <div
-                    key={ev.id}
-                    className={`flex items-stretch gap-3 rounded-lg border border-[#232B3B] bg-[#0D111A]/55 p-2.5 transition-opacity ${
-                      ev.completed || isPast ? 'opacity-55' : ''
-                    }`}
-                  >
+                  return (
                     <div
-                      className="w-1 shrink-0 rounded-full"
-                      style={{ backgroundColor: accentColor }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-[#8B9BB0]">
-                          {formatHour(ev.startMin)} - {formatHour(endMin)}
-                        </span>
-                        {ev.reminderMinBefore !== null &&
-                          ev.reminderMinBefore !== undefined && (
-                            <div className="flex items-center gap-1.5 shrink-0 text-[10px] text-[#8B9BB0]">
-                              <FiBell size={11} />
-                              <span className="font-mono">
-                                {ev.reminderMinBefore === 0
-                                  ? 'Al momento'
-                                  : ev.reminderMinBefore === 60
-                                    ? '1 h antes'
-                                    : `${ev.reminderMinBefore} min antes`}
-                              </span>
-                            </div>
-                          )}
-                      </div>
-                      <p
-                        className={`mt-0.5 truncate text-xs font-medium text-[#DCE4EC] ${
-                          ev.completed ? 'line-through' : ''
-                        }`}
-                      >
-                        {ev.title}
-                      </p>
-                      {tag && (
-                        <span
-                          className="mt-1 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium"
-                          style={{
-                            backgroundColor: `${accentColor}20`,
-                            color: accentColor,
-                          }}
+                      key={ev.id}
+                      className={`flex items-stretch gap-3 rounded-md px-2 py-2.5 hover:bg-white/[0.03] transition-colors ${
+                        ev.completed || isPast ? 'opacity-55' : ''
+                      }`}
+                    >
+                      <div
+                        className="w-0.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: accentColor }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs text-[#A1A1AA] tracking-tight tabular-nums">
+                            <DimColon text={formatHour(ev.startMin)} /> - <DimColon text={formatHour(endMin)} />
+                          </span>
+                          {ev.reminderMinBefore !== null &&
+                            ev.reminderMinBefore !== undefined && (
+                              <div className="flex items-center gap-1.5 shrink-0 text-[10px] text-[#A1A1AA]">
+                                <FiBell size={11} />
+                                <span className="font-mono">
+                                  {ev.reminderMinBefore === 0
+                                    ? 'Al momento'
+                                    : ev.reminderMinBefore === 60
+                                      ? '1 h antes'
+                                      : `${ev.reminderMinBefore} min antes`}
+                                </span>
+                              </div>
+                            )}
+                        </div>
+                        <p
+                          className={`mt-0.5 truncate text-xs font-medium text-[#EDEDED] ${
+                            ev.completed ? 'line-through' : ''
+                          }`}
                         >
-                          {tag.name}
-                        </span>
-                      )}
+                          {ev.title}
+                        </p>
+                        {tag && (
+                          <span
+                            className="mt-1 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium"
+                            style={{
+                              backgroundColor: `${accentColor}20`,
+                              color: accentColor,
+                            }}
+                          >
+                            {tag.name}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           </section>
 
           {/* COLUMNA 3: Hábitos de Hoy + Nota Diaria Rápida */}
-          <div className="h-full flex flex-col gap-4 min-h-0">
+          <div className="h-full flex flex-col gap-5 min-h-0">
             {/* Panel Superior: Hábitos de Hoy */}
-            <section className="flex-1 min-h-0 bg-[#141A26] rounded-xl border border-[#232B3B] p-4 flex flex-col">
+            <section className="flex-1 min-h-0 bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col">
               <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
-                <h2 className="text-sm font-semibold text-[#DCE4EC]">Hábitos de Hoy</h2>
+                <h2 className="text-sm font-medium tracking-tight text-[#EDEDED]">Hábitos de Hoy</h2>
                 <button
                   type="button"
                   onClick={() => navigate('habits')}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#232B3B] bg-[#1C2436] px-2.5 py-1 text-[11px] font-medium text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
                   <span>Ver Hábitos</span>
                   <FiArrowUpRight size={12} />
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-2">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-1 divide-y divide-white/[0.03]">
                 {todaysHabits.length === 0 ? (
-                  <div className="flex h-full min-h-[80px] items-center justify-center text-xs text-[#8B9BB0]">
+                  <div className="flex h-full min-h-[80px] items-center justify-center text-xs text-[#A1A1AA]">
                     Sin hábitos programados para hoy
                   </div>
                 ) : (
@@ -1376,7 +1387,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     return (
                       <div
                         key={habit.id}
-                        className="flex items-center justify-between gap-2.5 rounded-lg border border-[#232B3B] bg-[#0D111A]/55 px-3 py-2"
+                        className="flex items-center justify-between gap-2.5 rounded-md px-2 py-2.5 hover:bg-white/[0.03] transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           {habit.mode === 'quantitative' ? (
@@ -1385,7 +1396,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                               onClick={() => handleLogHabitValue(habit.id, currentVal + 1)}
                               title="Sumar 1"
                               aria-label={`Sumar 1 a ${habit.name}`}
-                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[10px] font-bold leading-none text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
+                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#FFC20D]/15 text-[10px] font-bold leading-none text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
                             >
                               +1
                             </button>
@@ -1395,10 +1406,10 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                               onClick={() => handleToggleHabitToday(habit.id)}
                               aria-label={`Completar ${habit.name}`}
                               aria-pressed={completed}
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
                                 completed
-                                  ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                                  : 'border-[#313D53] bg-[#141A26] hover:border-[#8B9BB0]'
+                                  ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                                  : 'border-[#3B3B42] bg-transparent hover:border-[#A1A1AA]'
                               }`}
                             >
                               {completed && <FiCheck size={12} strokeWidth={3} />}
@@ -1407,14 +1418,14 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
 
                           <div className="flex items-baseline gap-2 min-w-0 flex-1">
                             <p
-                              className={`truncate text-xs font-medium ${
-                                completed ? 'text-[#8B9BB0]' : 'text-[#DCE4EC]'
+                              className={`truncate text-xs font-medium transition-all duration-200 ${
+                                completed ? 'line-through text-[#71717A]' : 'text-[#EDEDED]'
                               }`}
                             >
                               {habit.name}
                             </p>
                             {habit.mode === 'quantitative' && (
-                              <span className="shrink-0 text-[11px] text-[#8B9BB0] tabular-nums">
+                              <span className="shrink-0 text-[11px] text-[#A1A1AA] tabular-nums">
                                 {currentVal} / {targetVal}
                                 {habit.unit ? ` ${habit.unit}` : ''}
                               </span>
@@ -1423,8 +1434,8 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                         </div>
 
                         <span
-                          className={`inline-flex shrink-0 items-center gap-1 font-mono text-xs font-semibold tabular-nums ${
-                            streak > 0 ? 'text-[#FFC20D]' : 'text-[#8B9BB0]/50'
+                          className={`inline-flex shrink-0 items-center gap-1 font-mono font-bold text-sm tracking-tight tabular-nums ${
+                            streak > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]'
                           }`}
                         >
                           <LuFlame size={13} className="text-[#FFC20D]" />
@@ -1437,12 +1448,12 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               </div>
             </section>
 
-            {/* Panel Inferior: Nota Diaria Rápida */}
-            <section className="flex-1 min-h-0 bg-[#141A26] rounded-xl border border-[#232B3B] p-4 flex flex-col">
-              <div className="mb-2.5 flex items-center justify-between gap-2 shrink-0">
+            {/* Panel Inferior: Nota Diaria Rápida (Flush sobre #1A1A1D) */}
+            <section className="flex-1 min-h-0 bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col">
+              <div className="mb-3 pb-2.5 border-b border-white/[0.04] flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <h2 className="text-sm font-semibold text-[#DCE4EC] shrink-0">Nota de Hoy</h2>
-                  <span className="truncate rounded border border-[#232B3B] bg-[#0D111A] px-1.5 py-0.5 font-mono text-[10px] text-[#8B9BB0]">
+                  <h2 className="text-sm font-medium tracking-tight text-[#EDEDED] shrink-0">Nota de Hoy</h2>
+                  <span className="truncate font-mono text-[11px] font-normal text-[#71717A]">
                     {todayStr}.md
                   </span>
                   {noteSaveStatus === 'saving' && (
@@ -1456,7 +1467,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                 <button
                   type="button"
                   onClick={() => navigate('notes')}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#232B3B] bg-[#1C2436] px-2.5 py-1 text-[11px] font-medium text-[#8B9BB0] hover:text-[#FFC20D] hover:border-[#FFC20D]/40 transition-colors cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
                   <span>Abrir Notas</span>
                   <FiArrowUpRight size={12} />
@@ -1468,7 +1479,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                 onChange={(e) => handleDailyNoteChange(e.target.value)}
                 placeholder="Anota ideas rápidas, pendientes o pensamientos de hoy..."
                 aria-label="Nota diaria rápida"
-                className="flex-1 min-h-0 w-full resize-none rounded-lg border border-[#232B3B] bg-[#0D111A]/65 p-3 text-xs leading-relaxed text-[#DCE4EC] placeholder-[#8B9BB0]/45 outline-none focus:border-[#FFC20D]/50 transition-colors select-text"
+                className="flex-1 min-h-0 w-full resize-none bg-transparent p-0 text-xs leading-relaxed text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none select-text"
               />
             </section>
           </div>
@@ -1486,19 +1497,19 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
             aria-modal="true"
             aria-label="Nuevo evento para hoy"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-[#232B3B] bg-[#141A26] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
+            className="w-full max-w-md rounded-xl border border-[#2E2E33] bg-[#1A1A1D] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
           >
-            <div className="flex items-center justify-between border-b border-[#232B3B] px-5 py-3.5">
+            <div className="flex items-center justify-between border-b border-[#2E2E33] px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <FiCalendar size={15} className="text-[#FFC20D]" />
-                <h3 className="text-sm font-semibold text-[#DCE4EC]">
+                <h3 className="text-sm font-semibold text-[#EDEDED]">
                   Nuevo evento para hoy ({todayStr})
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setEventModalOpen(false)}
-                className="flex h-7 w-7 items-center justify-center rounded text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
                 aria-label="Cerrar modal"
               >
                 <FiX size={15} />
@@ -1509,7 +1520,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               <div>
                 <label
                   htmlFor="quick-event-title"
-                  className="mb-1 block text-xs font-medium text-[#8B9BB0]"
+                  className="mb-1 block text-xs font-medium text-[#A1A1AA]"
                 >
                   Título
                 </label>
@@ -1520,7 +1531,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   value={newEventTitle}
                   onChange={(e) => setNewEventTitle(e.target.value)}
                   placeholder="Ej. Revisión de sprint, Deep work..."
-                  className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-2 text-xs text-[#DCE4EC] placeholder-[#8B9BB0]/45 outline-none focus:border-[#FFC20D]"
+                  className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-xs text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none focus:border-[#FFC20D]"
                 />
               </div>
 
@@ -1528,7 +1539,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                 <div>
                   <label
                     htmlFor="quick-event-time"
-                    className="mb-1 block text-xs font-medium text-[#8B9BB0]"
+                    className="mb-1 block text-xs font-medium text-[#A1A1AA]"
                   >
                     Hora inicio
                   </label>
@@ -1537,13 +1548,13 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     type="time"
                     value={newEventTime}
                     onChange={(e) => setNewEventTime(e.target.value)}
-                    className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-1.5 text-xs text-[#DCE4EC] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-1.5 text-xs text-[#EDEDED] outline-none focus:border-[#FFC20D]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="quick-event-duration"
-                    className="mb-1 block text-xs font-medium text-[#8B9BB0]"
+                    className="mb-1 block text-xs font-medium text-[#A1A1AA]"
                   >
                     Duración
                   </label>
@@ -1551,7 +1562,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     id="quick-event-duration"
                     value={newEventDuration}
                     onChange={(e) => setNewEventDuration(Number(e.target.value))}
-                    className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-1.5 text-xs text-[#DCE4EC] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-1.5 text-xs text-[#EDEDED] outline-none focus:border-[#FFC20D]"
                   >
                     {[15, 30, 45, 60, 90, 120].map((m) => (
                       <option key={m} value={m}>
@@ -1566,7 +1577,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                 <div>
                   <label
                     htmlFor="quick-event-tag"
-                    className="mb-1 block text-xs font-medium text-[#8B9BB0]"
+                    className="mb-1 block text-xs font-medium text-[#A1A1AA]"
                   >
                     Etiqueta
                   </label>
@@ -1574,7 +1585,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     id="quick-event-tag"
                     value={newEventTagId}
                     onChange={(e) => setNewEventTagId(e.target.value)}
-                    className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-1.5 text-xs text-[#DCE4EC] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-1.5 text-xs text-[#EDEDED] outline-none focus:border-[#FFC20D]"
                   >
                     <option value="">Sin etiqueta</option>
                     {tags.map((t) => (
@@ -1587,7 +1598,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                 <div>
                   <label
                     htmlFor="quick-event-reminder"
-                    className="mb-1 block text-xs font-medium text-[#8B9BB0]"
+                    className="mb-1 block text-xs font-medium text-[#A1A1AA]"
                   >
                     Recordatorio
                   </label>
@@ -1597,7 +1608,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     onChange={(e) =>
                       setNewEventReminder(e.target.value === '' ? null : Number(e.target.value))
                     }
-                    className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-1.5 text-xs text-[#DCE4EC] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-1.5 text-xs text-[#EDEDED] outline-none focus:border-[#FFC20D]"
                   >
                     <option value="">Sin recordatorio</option>
                     {REMINDER_PRESETS.map((min) => (
@@ -1609,18 +1620,18 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                 </div>
               </div>
 
-              <div className="mt-1 flex items-center justify-end gap-2 border-t border-[#232B3B] pt-3.5">
+              <div className="mt-1 flex items-center justify-end gap-2 border-t border-[#2E2E33] pt-3.5">
                 <button
                   type="button"
                   onClick={() => setEventModalOpen(false)}
-                  className="rounded-lg border border-[#232B3B] bg-[#1C2436] px-4 py-1.5 text-xs font-medium text-[#8B9BB0] hover:text-[#DCE4EC] cursor-pointer"
+                  className="rounded-lg border border-[#2E2E33] bg-[#242429] px-4 py-1.5 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={!newEventTitle.trim() || creatingEvent}
-                  className="rounded-lg bg-[#FFC20D] px-4 py-1.5 text-xs font-semibold text-[#0D111A] hover:bg-[#E6AD05] disabled:opacity-50 cursor-pointer"
+                  className="rounded-lg bg-[#FFC20D] px-4 py-1.5 text-xs font-semibold text-[#111112] hover:bg-[#E6AD05] disabled:opacity-50 cursor-pointer"
                 >
                   {creatingEvent ? 'Guardando...' : 'Agendar'}
                 </button>

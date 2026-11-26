@@ -168,22 +168,22 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
         role="dialog"
         aria-modal="true"
         aria-label="Vincular tarea"
-        className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] text-[#DCE4EC] shadow-2xl"
+        className="flex max-h-[82vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#2E2E33] bg-[#1A1A1D] text-[#EDEDED] shadow-2xl"
       >
         {/* Cabecera */}
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#232B3B] bg-[#0D111A] px-4 select-none">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#2E2E33] bg-[#111112] px-4 select-none">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#FFC20D]">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#2E2E33] bg-[#242429] text-[#FFC20D]">
               <FiClock size={14} />
             </div>
-            <h2 className="text-sm font-semibold tracking-wide text-[#DCE4EC]">
+            <h2 className="text-sm font-semibold tracking-wide text-[#EDEDED]">
               Vincular tarea
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+            className="rounded-lg p-1.5 text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
             title="Cerrar"
             aria-label="Cerrar selector de tareas"
           >
@@ -192,7 +192,7 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
         </div>
 
         {/* Filtros: selector de lista y búsqueda */}
-        <div className="flex shrink-0 flex-col gap-2 border-b border-[#232B3B] bg-[#0D111A]/60 px-4 py-2.5 sm:flex-row">
+        <div className="flex shrink-0 flex-col gap-2 border-b border-[#2E2E33] bg-[#111112]/60 px-4 py-2.5 sm:flex-row">
           <div className="relative flex-1 min-w-0">
             <FiFolder
               size={13}
@@ -202,7 +202,7 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
               value={selectedListKey}
               onChange={(e) => setSelectedListKey(e.target.value)}
               aria-label="Seleccionar lista de tareas"
-              className="w-full appearance-none rounded-lg border border-[#232B3B] bg-[#1C2436] py-1.5 pl-8 pr-7 text-xs font-medium text-[#DCE4EC] outline-none transition-colors focus:border-[#FFC20D]/50 [color-scheme:dark] cursor-pointer"
+              className="w-full appearance-none rounded-lg border border-[#2E2E33] bg-[#242429] py-1.5 pl-8 pr-7 text-xs font-medium text-[#EDEDED] outline-none transition-colors focus:border-[#FFC20D]/50 [color-scheme:dark] cursor-pointer"
             >
               <option value="all">Todas las listas ({totalPendingCount})</option>
               {lists.map((list) => (
@@ -213,26 +213,26 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
             </select>
             <FiChevronDown
               size={13}
-              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8B9BB0]"
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A1A1AA]"
             />
           </div>
 
-          <div className="flex flex-1 items-center gap-1.5 rounded-lg border border-[#232B3B] bg-[#141A26] px-2.5 py-1.5 transition-colors focus-within:border-[#FFC20D]/50">
-            <FiSearch size={13} className="shrink-0 text-[#8B9BB0]" />
+          <div className="flex flex-1 items-center gap-1.5 rounded-lg border border-[#2E2E33] bg-[#1A1A1D] px-2.5 py-1.5 transition-colors focus-within:border-[#FFC20D]/50">
+            <FiSearch size={13} className="shrink-0 text-[#A1A1AA]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar tarea..."
               aria-label="Buscar tarea"
-              className="w-full min-w-0 bg-transparent text-xs text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none"
+              className="w-full min-w-0 bg-transparent text-xs text-[#EDEDED] placeholder-[#A1A1AA]/50 outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Limpiar búsqueda"
-                className="text-[#8B9BB0] hover:text-[#DCE4EC] cursor-pointer"
+                className="text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiX size={12} />
               </button>
@@ -244,33 +244,33 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
         <div className="flex-1 min-h-0 overflow-y-auto p-4">
           {!loaded ? (
             <div className="flex flex-col gap-2" aria-hidden="true">
-              <div className="skeleton h-10 w-full rounded-lg bg-[#1C2436]" />
-              <div className="skeleton h-10 w-full rounded-lg bg-[#1C2436]" />
-              <div className="skeleton h-10 w-2/3 rounded-lg bg-[#1C2436]" />
+              <div className="skeleton h-10 w-full rounded-lg bg-[#242429]" />
+              <div className="skeleton h-10 w-full rounded-lg bg-[#242429]" />
+              <div className="skeleton h-10 w-2/3 rounded-lg bg-[#242429]" />
             </div>
           ) : lists.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0]/70">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2E2E33] bg-[#242429] text-[#A1A1AA]/70">
                 <FiList size={20} />
               </div>
-              <p className="text-sm font-medium text-[#DCE4EC]">
+              <p className="text-sm font-medium text-[#EDEDED]">
                 No se encontraron listas de tareas
               </p>
-              <p className="max-w-[22rem] text-xs text-[#8B9BB0]">
+              <p className="max-w-[22rem] text-xs text-[#A1A1AA]">
                 Agrega tareas en tu widget To-Do List para poder vincularlas al temporizador.
               </p>
             </div>
           ) : visibleLists.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-10 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0]/70">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2E2E33] bg-[#242429] text-[#A1A1AA]/70">
                 <FiSearch size={18} />
               </div>
-              <p className="text-sm font-medium text-[#DCE4EC]">
+              <p className="text-sm font-medium text-[#EDEDED]">
                 {searchQuery.trim()
                   ? 'Sin tareas que coincidan con la búsqueda'
                   : 'No hay tareas pendientes en esta lista'}
               </p>
-              <p className="max-w-[22rem] text-xs text-[#8B9BB0]">
+              <p className="max-w-[22rem] text-xs text-[#A1A1AA]">
                 {searchQuery.trim()
                   ? 'Prueba con otro texto o cambia el filtro de lista.'
                   : 'Selecciona otra lista o agrega una tarea pendiente.'}
@@ -281,10 +281,10 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
               <div key={list.key} className="mb-4 last:mb-0">
                 {(selectedListKey === 'all' || lists.length > 1) && (
                   <div className="mb-2 flex items-center justify-between">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B9BB0]">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#A1A1AA]">
                       {list.name}
                     </h3>
-                    <span className="rounded bg-[#1C2436] px-1.5 py-0.5 text-[10px] font-medium text-[#8B9BB0] tabular-nums">
+                    <span className="rounded bg-[#242429] px-1.5 py-0.5 text-[10px] font-medium text-[#A1A1AA] tabular-nums">
                       {list.items.length}
                     </span>
                   </div>
@@ -297,14 +297,14 @@ export function TaskPickerModal({ targetWidgetId, onClose }: TaskPickerModalProp
                         <button
                           type="button"
                           onClick={() => handleSelect(item, list.widgetId)}
-                          className="flex w-full items-center gap-2.5 rounded-lg border border-[#232B3B] bg-[#1C2436] px-3 py-2 text-left transition-colors hover:border-[#FFC20D]/40 hover:bg-[#1C2436]/80 cursor-pointer"
+                          className="flex w-full items-center gap-2.5 rounded-lg border border-[#2E2E33] bg-[#242429] px-3 py-2 text-left transition-colors hover:border-[#FFC20D]/40 hover:bg-[#242429]/80 cursor-pointer"
                         >
-                          <FiClock size={14} className="shrink-0 text-[#8B9BB0]" />
-                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#DCE4EC]">
+                          <FiClock size={14} className="shrink-0 text-[#A1A1AA]" />
+                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#EDEDED]">
                             {item.text}
                           </span>
                           {est && (
-                            <span className="shrink-0 rounded border border-[#232B3B] bg-[#141A26] px-1.5 py-0.5 font-mono text-[10px] text-[#8B9BB0]">
+                            <span className="shrink-0 rounded border border-[#2E2E33] bg-[#1A1A1D] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
                               {est}
                             </span>
                           )}

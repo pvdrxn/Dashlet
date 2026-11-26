@@ -28,16 +28,6 @@ import { widgetBus } from './widgets/widget-bus';
 
 const ACTIVE_VIEW_KEY = 'dashlet-active-view';
 
-const VIEW_INDEX: Record<ViewId, number> = {
-  dashboard: 0,
-  widgets: 0,
-  zen: 1,
-  habits: 2,
-  notes: 3,
-  calendar: 4,
-  stats: 5,
-};
-
 function readStoredView(): ViewId {
   const stored = localStorage.getItem(ACTIVE_VIEW_KEY);
   if (stored === 'widgets' || (stored as string) === 'table' || !stored) {
@@ -72,7 +62,6 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
 
   const [activeView, setActiveView] = useState<ViewId>(readStoredView);
   const [exitingView, setExitingView] = useState<ViewId | null>(null);
-  const [viewSlideDirection, setViewSlideDirection] = useState<'right' | 'left' | null>(null);
   const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const taskPickerTargetRef = useRef<string | undefined>(undefined);
 
@@ -82,10 +71,6 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       const resolvedCurr = current === 'widgets' ? 'dashboard' : current;
       if (resolvedCurr === resolvedNext) return resolvedNext;
 
-      const prevIdx = VIEW_INDEX[resolvedCurr] ?? 0;
-      const nextIdx = VIEW_INDEX[resolvedNext] ?? 0;
-      setViewSlideDirection(nextIdx >= prevIdx ? 'right' : 'left');
-
       if (transitionTimerRef.current) {
         clearTimeout(transitionTimerRef.current);
       }
@@ -93,7 +78,7 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       transitionTimerRef.current = setTimeout(() => {
         setExitingView(null);
         transitionTimerRef.current = null;
-      }, 280);
+      }, 120);
       return resolvedNext;
     });
   }, []);
@@ -185,7 +170,7 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
     }
 
     return (
-      <div className="flex-1 min-h-0 h-full w-full overflow-hidden bg-[#0D111A]">
+      <div className="flex-1 min-h-0 h-full w-full overflow-hidden bg-[#111112]">
         {viewId === 'calendar' ? (
           <CalendarView onClose={() => handleSelectView('dashboard')} />
         ) : viewId === 'zen' ? (
@@ -234,7 +219,7 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
   };
 
   return (
-    <div className="relative flex h-screen w-screen overflow-hidden bg-[#0D111A] text-[#DCE4EC] select-none font-sans">
+    <div className="relative flex h-screen w-screen overflow-hidden bg-[#111112] text-[#EDEDED] select-none font-sans">
       {/* Floating Capsule Navigation Sidebar */}
       <FloatingSidebar
         activeViewId={activeView}
@@ -247,11 +232,11 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
       {/* Electron Desktop Window Drag Area & Controls */}
       {window.electronAPI && (
         <div className="absolute top-0 right-0 left-24 h-8 z-50 flex items-center justify-end px-3 app-region-drag pointer-events-none">
-          <div className="flex items-center gap-1 rounded-md bg-[#141A26]/80 border border-[#232B3B] px-1.5 py-0.5 backdrop-blur-md app-region-no-drag pointer-events-auto shadow-sm">
+          <div className="flex items-center gap-1 rounded-md bg-[#1A1A1D]/80 border border-[#2E2E33] px-1.5 py-0.5 backdrop-blur-md app-region-no-drag pointer-events-auto shadow-sm">
             <button
               type="button"
               onClick={() => window.electronAPI?.minimize?.()}
-              className="flex h-5 w-5 items-center justify-center rounded text-[#8B9BB0] hover:text-[#DCE4EC] hover:bg-[#1C2436] transition-colors cursor-pointer"
+              className="flex h-5 w-5 items-center justify-center rounded text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#242429] transition-colors cursor-pointer"
               title="Minimizar"
               aria-label="Minimizar"
             >
@@ -260,7 +245,7 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
             <button
               type="button"
               onClick={() => window.electronAPI?.maximize?.()}
-              className="flex h-5 w-5 items-center justify-center rounded text-[#8B9BB0] hover:text-[#DCE4EC] hover:bg-[#1C2436] transition-colors cursor-pointer"
+              className="flex h-5 w-5 items-center justify-center rounded text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#242429] transition-colors cursor-pointer"
               title={isMaximized ? 'Restaurar' : 'Maximizar'}
               aria-label={isMaximized ? 'Restaurar' : 'Maximizar'}
             >
@@ -269,7 +254,7 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
             <button
               type="button"
               onClick={() => window.electronAPI?.close?.(true)}
-              className="flex h-5 w-5 items-center justify-center rounded text-[#8B9BB0] hover:text-white hover:bg-red-500/80 transition-colors cursor-pointer"
+              className="flex h-5 w-5 items-center justify-center rounded text-[#A1A1AA] hover:text-white hover:bg-red-500/80 transition-colors cursor-pointer"
               title="Cerrar"
               aria-label="Cerrar"
             >
@@ -317,15 +302,9 @@ function Dashboard({ initialOpenSettings = false }: DashboardProps) {
 
             return (
               <div
-                key={`active-${viewId}`}
+                key={viewId}
                 className={`absolute inset-0 z-10 overflow-hidden opacity-100 ${
-                  viewSlideDirection === 'right'
-                    ? 'animate-tab-slide-right'
-                    : viewSlideDirection === 'left'
-                      ? 'animate-tab-slide-left'
-                      : exitingView
-                        ? 'animate-view-fade-in'
-                        : ''
+                  exitingView ? 'animate-view-fade-in' : ''
                 }`}
               >
                 {renderViewContent(viewId)}

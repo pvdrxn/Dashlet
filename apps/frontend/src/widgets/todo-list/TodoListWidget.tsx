@@ -317,7 +317,7 @@ const TaskRowContent = memo(function TaskRowContent({
         type="checkbox"
         checked={item.completed}
         onChange={() => toggleItem(item.id)}
-        className="h-4 w-4 shrink-0 cursor-pointer appearance-none rounded border border-[#313D53] bg-[#182030] transition-all checked:border-[#FFC20D] checked:bg-[#FFC20D] checked:bg-[url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2016%2016%27%20fill=%27none%27%20stroke=%27%230D111A%27%20stroke-width=%272.5%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M3.5%208.5l3%203%206-7%27/%3E%3C/svg%3E')] checked:bg-center checked:bg-no-repeat checked:bg-[length:12px_12px] hover:border-[#8B9BB0]"
+        className="h-4 w-4 shrink-0 cursor-pointer appearance-none rounded border border-[#3B3B42] bg-[#242429] transition-all duration-75 active:scale-90 checked:border-[#FFC20D] checked:bg-[#FFC20D] checked:bg-[url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2016%2016%27%20fill=%27none%27%20stroke=%27%23111112%27%20stroke-width=%272.5%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M3.5%208.5l3%203%206-7%27/%3E%3C/svg%3E')] checked:bg-center checked:bg-no-repeat checked:bg-[length:12px_12px] hover:border-[#A1A1AA]"
         aria-label={`Mark "${item.text}" as completed`}
       />
       {editing ? (
@@ -346,7 +346,7 @@ const TaskRowContent = memo(function TaskRowContent({
                 onEditingChange(false);
               }
             }}
-            className="rounded-none border-0 border-b border-[#FFC20D] bg-transparent px-1 py-0.5 text-sm text-[#DCE4EC] outline-none"
+            className="rounded-none border-0 border-b border-[#FFC20D] bg-transparent px-1 py-0.5 text-sm text-[#EDEDED] outline-none"
             aria-label="Edit task text"
           />
         </>
@@ -365,8 +365,8 @@ const TaskRowContent = memo(function TaskRowContent({
                 onEditingChange(true);
               }
             }}
-            className={`min-w-0 flex-1 cursor-text break-words bg-transparent p-0 text-left text-sm ${
-              item.completed ? 'text-[#8B9BB0] line-through' : 'text-[#DCE4EC]'
+            className={`min-w-0 flex-1 cursor-text break-words bg-transparent p-0 text-left text-sm transition-all duration-200 ${
+              item.completed ? 'text-[#71717A] line-through' : 'text-[#EDEDED]'
             }`}
           >
             {item.text}
@@ -428,7 +428,7 @@ const TaskRowContent = memo(function TaskRowContent({
               e.stopPropagation();
               onScheduleTask(item, e.currentTarget.getBoundingClientRect());
             }}
-            className="invisible text-base text-[#8B9BB0] group-hover/item:visible hover:text-[#FFC20D] shrink-0 cursor-pointer"
+            className="invisible text-base text-[#A1A1AA] group-hover/item:visible hover:text-[#FFC20D] shrink-0 cursor-pointer"
             title="Agendar en calendario"
             aria-label={`Agendar "${item.text}" en calendario`}
           >
@@ -1555,14 +1555,14 @@ export const TodoListWidget = memo(function TodoListWidget({
 
       <form
         onSubmit={(e) => { e.preventDefault(); addItem(); }}
-        className="flex shrink-0 items-center gap-1.5 border-t border-[#232B3B] pt-1.5"
+        className="flex shrink-0 items-center gap-1.5 border-t border-[#2E2E33] pt-1.5"
       >
         <AutoGrowInput
           expand
           value={newText}
           placeholder="Add a task..."
           onChange={(e) => setNewText(e.target.value)}
-          className="rounded-none border-0 border-b border-[#232B3B] bg-transparent px-1 py-1 text-xs text-[#DCE4EC] outline-none placeholder-[#8B9BB0]/50 focus:border-[#FFC20D] transition-colors"
+          className="rounded-none border-0 border-b border-[#2E2E33] bg-transparent px-1 py-1 text-xs text-[#EDEDED] outline-none placeholder-[#A1A1AA]/50 focus:border-[#FFC20D] transition-colors"
           aria-label="New task text"
         />
         <div className="relative flex w-[4.5rem] shrink-0 items-center">
@@ -1578,23 +1578,23 @@ export const TodoListWidget = memo(function TodoListWidget({
                 addItem();
               }
             }}
-            className="no-spinner w-full rounded-none border-0 border-b border-[#232B3B] bg-transparent px-1 py-1 pr-8 text-xs text-[#DCE4EC] outline-none placeholder-[#8B9BB0]/50 focus:border-[#FFC20D] transition-colors"
+            className="no-spinner w-full rounded-none border-0 border-b border-[#2E2E33] bg-transparent px-1 py-1 pr-8 text-xs text-[#EDEDED] outline-none placeholder-[#A1A1AA]/50 focus:border-[#FFC20D] transition-colors"
             aria-label="Estimated time"
           />
           <button
             type="button"
             onClick={() => setNewTimeUnit((u) => (u === 'min' ? 'hr' : 'min'))}
-            className="absolute right-0.5 rounded px-1 text-[10px] font-medium text-[#8B9BB0] hover:text-[#DCE4EC] transition-colors"
+            className="absolute right-0.5 rounded px-1 text-[10px] font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors"
             aria-label="Toggle time unit"
           >
             {newTimeUnit}
           </button>
         </div>
-        <div className="flex items-center rounded-md border border-[#232B3B] bg-[#182030] p-0.5 text-xs">
+        <div className="flex items-center rounded-md border border-[#2E2E33] bg-[#242429] p-0.5 text-xs">
           {(['1', '2', '3'] as const).map((val) => {
             const labels = { '1': 'Low', '2': 'Med', '3': 'High' };
             const colors = {
-              '1': 'text-[#8B9BB0]',
+              '1': 'text-[#A1A1AA]',
               '2': 'text-[#FFC20D]',
               '3': 'text-[#e2703f]',
             };
@@ -1606,8 +1606,8 @@ export const TodoListWidget = memo(function TodoListWidget({
                 onClick={() => setNewUrgency(active ? '' : val)}
                 className={`rounded px-2 py-0.5 text-[11px] font-medium transition-all ${
                   active
-                    ? `bg-[#1C2436] ${colors[val]} shadow-sm border border-[#313D53] font-semibold`
-                    : 'text-[#8B9BB0] hover:text-[#DCE4EC] hover:bg-[#1C2436]'
+                    ? `bg-[#242429] ${colors[val]} shadow-sm border border-[#3B3B42] font-semibold`
+                    : 'text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#242429]'
                 }`}
               >
                 {labels[val]}
@@ -1618,7 +1618,7 @@ export const TodoListWidget = memo(function TodoListWidget({
         <button
           type="submit"
           title="Add task"
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#DCE4EC] hover:bg-[#232B3B] transition-all disabled:opacity-30 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-[#2E2E33] transition-all disabled:opacity-30 cursor-pointer"
           disabled={!newText.trim()}
           aria-label="Add task"
         >
@@ -1703,13 +1703,13 @@ export const TodoListWidget = memo(function TodoListWidget({
           <div
             ref={schedulePopoverRef}
             style={{ position: 'fixed', top: scheduleTarget.top, left: scheduleTarget.left }}
-            className="z-[var(--z-menu)] w-[304px] rounded-xl border border-[#232B3B] bg-[#141A26] p-3 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-xl select-none"
+            className="z-[var(--z-menu)] w-[304px] rounded-xl border border-[#2E2E33] bg-[#1A1A1D] p-3 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-xl select-none"
             onPointerDown={(e) => e.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5">
                 <FiCalendar size={12} className="shrink-0 text-[#FFC20D]" />
-                <span className="truncate text-xs font-semibold text-[#DCE4EC]">
+                <span className="truncate text-xs font-semibold text-[#EDEDED]">
                   Agendar tarea
                 </span>
               </div>
@@ -1717,13 +1717,13 @@ export const TodoListWidget = memo(function TodoListWidget({
                 type="button"
                 onClick={() => setScheduleTarget(null)}
                 aria-label="Cerrar popover"
-                className="rounded p-0.5 text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+                className="rounded p-0.5 text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
               >
                 <FiX size={13} />
               </button>
             </div>
 
-            <p className="mb-2.5 truncate rounded border border-[#232B3B] bg-[#0D111A] px-2 py-1 text-[11px] text-[#DCE4EC]">
+            <p className="mb-2.5 truncate rounded border border-[#2E2E33] bg-[#111112] px-2 py-1 text-[11px] text-[#EDEDED]">
               {scheduleTarget.item.text}
             </p>
 
@@ -1735,27 +1735,27 @@ export const TodoListWidget = memo(function TodoListWidget({
               className="space-y-2.5"
             >
               <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2">
-                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                   Fecha
                   <input
                     type="date"
                     value={scheduleDate}
                     onChange={(e) => setScheduleDate(e.target.value)}
-                    className="w-full min-w-0 [color-scheme:dark] tabular-nums rounded border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] text-[#DCE4EC] outline-none focus:border-[#FFC20D] [&::-webkit-calendar-picker-indicator]:ml-1 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-75 [&::-webkit-calendar-picker-indicator]:hover:opacity-100"
+                    className="w-full min-w-0 [color-scheme:dark] tabular-nums rounded border border-[#2E2E33] bg-[#242429] px-2 py-1 text-[11px] text-[#EDEDED] outline-none focus:border-[#FFC20D] [&::-webkit-calendar-picker-indicator]:ml-1 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-75 [&::-webkit-calendar-picker-indicator]:hover:opacity-100"
                   />
                 </label>
-                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+                <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                   Hora
                   <input
                     type="time"
                     value={scheduleTime}
                     onChange={(e) => setScheduleTime(e.target.value)}
-                    className="w-full min-w-0 [color-scheme:dark] tabular-nums rounded border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] text-[#DCE4EC] outline-none focus:border-[#FFC20D] [&::-webkit-calendar-picker-indicator]:ml-1 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-75 [&::-webkit-calendar-picker-indicator]:hover:opacity-100"
+                    className="w-full min-w-0 [color-scheme:dark] tabular-nums rounded border border-[#2E2E33] bg-[#242429] px-2 py-1 text-[11px] text-[#EDEDED] outline-none focus:border-[#FFC20D] [&::-webkit-calendar-picker-indicator]:ml-1 [&::-webkit-calendar-picker-indicator]:shrink-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-75 [&::-webkit-calendar-picker-indicator]:hover:opacity-100"
                   />
                 </label>
               </div>
 
-              <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+              <label className="flex min-w-0 flex-col gap-1 text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                 <span className="flex items-center gap-1">
                   <FiBell size={10} />
                   Recordatorio
@@ -1768,7 +1768,7 @@ export const TodoListWidget = memo(function TodoListWidget({
                     setScheduleReminderMinBefore(val);
                   }}
                   aria-label="Recordatorio del evento"
-                  className="w-full rounded border border-[#232B3B] bg-[#1C2436] px-2 py-1 text-[11px] normal-case text-[#DCE4EC] outline-none [color-scheme:dark] focus:border-[#FFC20D] cursor-pointer"
+                  className="w-full rounded border border-[#2E2E33] bg-[#242429] px-2 py-1 text-[11px] normal-case text-[#EDEDED] outline-none [color-scheme:dark] focus:border-[#FFC20D] cursor-pointer"
                 >
                   {REMINDER_OPTIONS.map((opt) => (
                     <option key={String(opt.value)} value={opt.value ?? ''}>
@@ -1779,31 +1779,31 @@ export const TodoListWidget = memo(function TodoListWidget({
               </label>
 
               <div className="flex flex-col gap-1">
-                <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[#8B9BB0]">
+                <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-[#A1A1AA]">
                   <FiTag size={10} />
                   Etiqueta
                 </span>
                 {tags.length === 0 ? (
-                  <p className="rounded border border-[#232B3B] bg-[#0D111A] px-2 py-1.5 text-[11px] text-[#8B9BB0]/70">
+                  <p className="rounded border border-[#2E2E33] bg-[#111112] px-2 py-1.5 text-[11px] text-[#A1A1AA]/70">
                     Sin etiquetas (créalas en Calendario)
                   </p>
                 ) : (
-                  <div className="flex max-h-36 flex-col gap-0.5 overflow-y-auto rounded-lg border border-[#232B3B] bg-[#0D111A] p-1">
+                  <div className="flex max-h-36 flex-col gap-0.5 overflow-y-auto rounded-lg border border-[#2E2E33] bg-[#111112] p-1">
                     <button
                       type="button"
                       onClick={() => setScheduleTagId(null)}
                       className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors cursor-pointer ${
                         scheduleTagId === null
                           ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 font-medium text-[#FFC20D]'
-                          : 'border border-transparent text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                          : 'border border-transparent text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]'
                       }`}
                     >
-                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#313D53]" />
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#3B3B42]" />
                       <span className="truncate">Sin etiqueta</span>
                     </button>
                     {tags.map((tag) => {
                       const active = scheduleTagId === tag.id;
-                      const hex = tagColorHex(tag.color) ?? '#8B9BB0';
+                      const hex = tagColorHex(tag.color) ?? '#A1A1AA';
                       return (
                         <button
                           key={tag.id}
@@ -1812,7 +1812,7 @@ export const TodoListWidget = memo(function TodoListWidget({
                           className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs transition-colors cursor-pointer ${
                             active
                               ? 'border border-[#FFC20D]/30 bg-[#FFC20D]/15 font-medium text-[#FFC20D]'
-                              : 'border border-transparent text-[#DCE4EC] hover:bg-[#1C2436]'
+                              : 'border border-transparent text-[#EDEDED] hover:bg-[#242429]'
                           }`}
                         >
                           <span
@@ -1828,13 +1828,13 @@ export const TodoListWidget = memo(function TodoListWidget({
               </div>
 
               <div className="flex items-center justify-between pt-0.5">
-                <span className="font-mono text-[10px] text-[#8B9BB0]">
+                <span className="font-mono text-[10px] text-[#A1A1AA]">
                   Duración: {estimatedMinutesOf(scheduleTarget.item, 30)}m
                 </span>
                 <button
                   type="submit"
                   disabled={scheduling}
-                  className="rounded bg-[#FFC20D] px-2.5 py-1 text-[11px] font-semibold text-[#0D111A] transition-colors hover:bg-[#E6AD05] disabled:opacity-50 cursor-pointer"
+                  className="rounded bg-[#FFC20D] px-2.5 py-1 text-[11px] font-semibold text-[#111112] transition-colors hover:bg-[#E6AD05] disabled:opacity-50 cursor-pointer"
                 >
                   {scheduling ? 'Guardando...' : 'Agendar'}
                 </button>

@@ -86,8 +86,8 @@ export function FormatToolbarButton({
   const stateClasses = active
     ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
     : className?.includes('hover:')
-      ? 'text-[#8B9BB0]'
-      : 'text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]';
+      ? 'text-[#A1A1AA]'
+      : 'text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]';
 
   return (
     <>
@@ -117,12 +117,12 @@ export function FormatToolbarButton({
               left: clampedX ?? anchor.centerX,
               transform: 'translateX(-50%)',
             }}
-            className="pointer-events-none fixed z-[var(--z-overlay)] flex items-center gap-2 whitespace-nowrap rounded border border-[#232B3B] bg-[#0D111A] px-2 py-1 text-[11px] shadow-xl"
+            className="pointer-events-none fixed z-[var(--z-overlay)] flex items-center gap-2 whitespace-nowrap rounded border border-[#2E2E33] bg-[#111112] px-2 py-1 text-[11px] shadow-xl"
           >
-            <span className="font-medium text-[#DCE4EC]">{label}</span>
-            {syntax && <code className="font-mono text-[10px] text-[#8B9BB0]">{syntax}</code>}
+            <span className="font-medium text-[#EDEDED]">{label}</span>
+            {syntax && <code className="font-mono text-[10px] text-[#A1A1AA]">{syntax}</code>}
             {shortcut && (
-              <kbd className="rounded border border-[#232B3B] bg-[#141A26] px-1 py-0.5 font-mono text-[10px] text-[#FFC20D]">
+              <kbd className="rounded border border-[#2E2E33] bg-[#1A1A1D] px-1 py-0.5 font-mono text-[10px] text-[#FFC20D]">
                 {shortcut}
               </kbd>
             )}

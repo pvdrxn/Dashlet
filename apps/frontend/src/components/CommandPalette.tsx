@@ -342,10 +342,10 @@ export function CommandPalette({
         aria-modal="true"
         aria-label="Paleta de comandos"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-[#232B3B] bg-[#141A26] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
+        className="w-full max-w-lg overflow-hidden rounded-xl border border-[#2E2E33] bg-[#1A1A1D] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
       >
         {/* Barra de entrada */}
-        <div className="flex items-center gap-2.5 border-b border-[#232B3B] bg-[#0D111A]/80 px-4 py-3">
+        <div className="flex items-center gap-2.5 border-b border-[#2E2E33] bg-[#111112]/80 px-4 py-3">
           <FiSearch size={16} className="shrink-0 text-[#FFC20D]" />
           <input
             ref={inputRef}
@@ -355,9 +355,9 @@ export function CommandPalette({
             onKeyDown={handleInputKeyDown}
             placeholder="Ir a vista, o escribe t: tarea, e: evento 15:30, n: nota..."
             aria-label="Buscar comando o captura rápida"
-            className="min-w-0 flex-1 bg-transparent text-sm text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-[#EDEDED] placeholder-[#A1A1AA]/50 outline-none"
           />
-          <kbd className="rounded border border-[#232B3B] bg-[#1C2436] px-1.5 py-0.5 font-mono text-[10px] text-[#8B9BB0]">
+          <kbd className="rounded border border-[#2E2E33] bg-[#242429] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
             Esc
           </kbd>
         </div>
@@ -371,22 +371,22 @@ export function CommandPalette({
               onClick={() => void executeCapture()}
               className="flex w-full items-center gap-3 rounded-lg border border-[#FFC20D]/30 bg-[#FFC20D]/10 px-3 py-2.5 text-left transition-colors hover:bg-[#FFC20D]/15 disabled:opacity-50 cursor-pointer"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFC20D] text-[#0D111A]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFC20D] text-[#111112]">
                 <FiCheckSquare size={15} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#DCE4EC]">
+                <p className="text-xs font-semibold text-[#EDEDED]">
                   {captureMode.parsed.text || 'Escribe el texto de la tarea...'}
                 </p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#8B9BB0]">
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#A1A1AA]">
                   <span>Agregar a lista activa</span>
                   {captureMode.parsed.urgency && (
-                    <span className="rounded bg-[#1C2436] border border-[#232B3B] px-1.5 py-0.5 text-[10px] text-[#FFC20D]">
+                    <span className="rounded bg-[#242429] border border-[#2E2E33] px-1.5 py-0.5 text-[10px] text-[#FFC20D]">
                       Prioridad {URGENCY_LABELS[captureMode.parsed.urgency]}
                     </span>
                   )}
                   {captureMode.parsed.estimatedTime && (
-                    <span className="rounded bg-[#1C2436] border border-[#232B3B] px-1.5 py-0.5 font-mono text-[10px] text-[#DCE4EC]">
+                    <span className="rounded bg-[#242429] border border-[#2E2E33] px-1.5 py-0.5 font-mono text-[10px] text-[#EDEDED]">
                       {captureMode.parsed.estimatedTime}
                       {captureMode.parsed.estimatedTimeUnit}
                     </span>
@@ -404,14 +404,14 @@ export function CommandPalette({
               onClick={() => void executeCapture()}
               className="flex w-full items-center gap-3 rounded-lg border border-[#FFC20D]/30 bg-[#FFC20D]/10 px-3 py-2.5 text-left transition-colors hover:bg-[#FFC20D]/15 disabled:opacity-50 cursor-pointer"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFC20D] text-[#0D111A]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFC20D] text-[#111112]">
                 <FiCalendar size={15} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#DCE4EC]">
+                <p className="text-xs font-semibold text-[#EDEDED]">
                   {captureMode.title || 'Escribe título y hora (ej. e: Reunión 15:30)'}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#8B9BB0]">
+                <p className="mt-0.5 text-[11px] text-[#A1A1AA]">
                   {captureMode.startMin !== null
                     ? `Agendar hoy a las ${formatHour(captureMode.startMin)}`
                     : 'Falta hora en formato HH:MM (ej. 14:30)'}
@@ -428,14 +428,14 @@ export function CommandPalette({
               onClick={() => void executeCapture()}
               className="flex w-full items-center gap-3 rounded-lg border border-[#FFC20D]/30 bg-[#FFC20D]/10 px-3 py-2.5 text-left transition-colors hover:bg-[#FFC20D]/15 disabled:opacity-50 cursor-pointer"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFC20D] text-[#0D111A]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FFC20D] text-[#111112]">
                 <FiFileText size={15} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-[#DCE4EC]">
+                <p className="text-xs font-semibold text-[#EDEDED]">
                   {captureMode.text || 'Escribe una línea para la Nota de Hoy...'}
                 </p>
-                <p className="mt-0.5 font-mono text-[11px] text-[#8B9BB0]">
+                <p className="mt-0.5 font-mono text-[11px] text-[#A1A1AA]">
                   Añadir a {dateKey(new Date())}.md
                 </p>
               </div>
@@ -445,7 +445,7 @@ export function CommandPalette({
 
           {!captureMode &&
             (filteredCommands.length === 0 ? (
-              <div className="py-8 text-center text-xs text-[#8B9BB0]">
+              <div className="py-8 text-center text-xs text-[#A1A1AA]">
                 Sin comandos coincidentes. Prueba <code className="text-[#FFC20D]">t:</code>,{' '}
                 <code className="text-[#FFC20D]">e:</code> o{' '}
                 <code className="text-[#FFC20D]">n:</code>.
@@ -462,20 +462,20 @@ export function CommandPalette({
                       onClick={() => cmd.run()}
                       className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
                         isActive
-                          ? 'border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#DCE4EC]'
-                          : 'border-transparent text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC]'
+                          ? 'border-[#FFC20D]/30 bg-[#FFC20D]/15 text-[#EDEDED]'
+                          : 'border-transparent text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]'
                       }`}
                     >
                       <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#232B3B] bg-[#182030] ${
-                          isActive ? 'text-[#FFC20D]' : 'text-[#8B9BB0]'
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#2E2E33] bg-[#242429] ${
+                          isActive ? 'text-[#FFC20D]' : 'text-[#A1A1AA]'
                         }`}
                       >
                         {cmd.icon}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[#DCE4EC]">{cmd.label}</p>
-                        <p className="truncate text-[11px] text-[#8B9BB0]">{cmd.subtitle}</p>
+                        <p className="truncate text-xs font-semibold text-[#EDEDED]">{cmd.label}</p>
+                        <p className="truncate text-[11px] text-[#A1A1AA]">{cmd.subtitle}</p>
                       </div>
                       {isActive && (
                         <FiCornerDownLeft size={13} className="shrink-0 text-[#FFC20D]" />
@@ -488,7 +488,7 @@ export function CommandPalette({
         </div>
 
         {/* Footer de ayuda */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#232B3B] bg-[#0D111A]/60 px-4 py-2 text-[10px] text-[#8B9BB0]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2E2E33] bg-[#111112]/60 px-4 py-2 text-[10px] text-[#A1A1AA]">
           <div className="flex flex-wrap items-center gap-3">
             <span>
               <code className="font-mono text-[#FFC20D]">t:</code> tarea (!1-3, 30m)

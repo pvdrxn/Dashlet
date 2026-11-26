@@ -582,20 +582,18 @@ export function HabitsView() {
   };
 
   return (
-    <div className="flex h-full w-full overflow-y-auto bg-[#0D111A] text-[#DCE4EC] font-sans pl-6 pr-6 sm:pl-10 sm:pr-10">
+    <div className="flex h-full w-full overflow-y-auto bg-[#111112] text-[#EDEDED] font-sans pl-6 pr-6 sm:pl-10 sm:pr-10">
       <div className="mx-auto flex w-full max-w-[1560px] flex-col gap-6 py-8">
-        {/* A. Cabecera */}
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        {/* A. Cabecera (Flush sobre #111112) */}
+        <header className="flex flex-col gap-4 border-b border-white/[0.04] pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <div className="mb-2.5 flex items-center gap-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#FFC20D]/30 bg-[#FFC20D]/10 text-[#FFC20D]">
-                <LuFlame size={16} />
-              </span>
-              <h1 className="text-xl font-bold tracking-tight text-[#DCE4EC]">
+            <div className="flex items-center gap-2.5">
+              <LuFlame size={20} className="shrink-0 text-[#FFC20D]" />
+              <h1 className="text-lg font-semibold tracking-tight text-[#F4F4F5]">
                 Hábitos y Constancia
               </h1>
             </div>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#8B9BB0]">
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#A1A1AA]">
               Never miss Twice.
             </p>
           </div>
@@ -603,36 +601,36 @@ export function HabitsView() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#FFC20D] px-4 py-2.5 text-xs font-semibold text-[#0D111A] shadow-[0_0_16px_rgba(255,194,13,0.2)] hover:bg-[#E6AD05] transition-colors cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#FFC20D] px-4 py-2.5 text-xs font-semibold text-[#111112] shadow-[0_0_16px_rgba(255,194,13,0.2)] hover:bg-[#E6AD05] transition-colors cursor-pointer"
           >
             <FiPlus size={15} />
             <span>Nuevo Hábito</span>
           </button>
         </header>
 
-        {/* Tarjetas métricas compactas */}
+        {/* Métricas resumen (Flush sobre #111112) */}
         <section
           aria-label="Resumen de hábitos"
-          className="grid grid-cols-1 gap-5 sm:grid-cols-3"
+          className="grid grid-cols-1 divide-y divide-white/[0.06] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
         >
-          <div className="rounded-xl border border-[#232B3B] bg-[#141A26] px-5 py-4">
-            <p className="text-[11px] font-medium text-[#8B9BB0]">Completados hoy</p>
-            <div className="mt-2 flex items-baseline gap-2.5">
-              <span className="text-2xl font-bold tabular-nums text-[#DCE4EC]">
+          <div className="py-2 sm:pr-6">
+            <p className="text-[11px] font-medium text-[#A1A1AA]">Completados hoy</p>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-bold tabular-nums text-[#EDEDED]">
                 {summary.completedToday} / {summary.scheduledToday}
               </span>
-              <span className="text-xs text-[#8B9BB0]">programados</span>
+              <span className="text-xs text-[#A1A1AA]">programados</span>
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#232B3B] bg-[#141A26] px-5 py-4">
-            <p className="text-[11px] font-medium text-[#8B9BB0]">Racha récord / promedio</p>
-            <div className="mt-2 flex items-center gap-2.5">
-              <LuFlame size={19} className="shrink-0 text-[#FFC20D]" />
-              <span className="text-2xl font-bold tabular-nums text-[#FFC20D]">
+          <div className="py-2 sm:px-6">
+            <p className="text-[11px] font-medium text-[#A1A1AA]">Racha récord / promedio</p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <LuFlame size={18} className="shrink-0 text-[#FFC20D]" />
+              <span className="font-mono text-2xl font-bold tracking-tighter tabular-nums text-[#FFC20D]">
                 {summary.bestStreak}
               </span>
-              <span className="truncate text-xs text-[#8B9BB0]">
+              <span className="truncate text-xs text-[#A1A1AA]">
                 {summary.bestHabitName
                   ? `${summary.bestHabitName} · Prom. ${summary.averageStreak}`
                   : `Promedio ${summary.averageStreak} días`}
@@ -640,14 +638,14 @@ export function HabitsView() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#232B3B] bg-[#141A26] px-5 py-4">
+          <div className="py-2 sm:pl-6">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-[#8B9BB0]">Cumplimiento esta semana</p>
+              <p className="text-[11px] font-medium text-[#A1A1AA]">Cumplimiento esta semana</p>
               <span className="text-xs font-semibold tabular-nums text-[#FFC20D]">
                 {summary.weeklyRatePercent}%
               </span>
             </div>
-            <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-[#1C2436]">
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
               <div
                 className="h-full rounded-full bg-[#FFC20D] transition-all duration-300"
                 style={{ width: `${summary.weeklyRatePercent}%` }}
@@ -662,18 +660,18 @@ export function HabitsView() {
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#FFC20D]/20 border-t-[#FFC20D]" />
           </div>
         ) : habits.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#232B3B] bg-[#141A26]/70 px-6 py-14 text-center">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#2E2E33] bg-[#1A1A1D]/70 px-6 py-14 text-center">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-[#FFC20D]/25 bg-[#FFC20D]/10 text-[#FFC20D]">
               <LuFlame size={22} />
             </div>
-            <h2 className="text-sm font-semibold text-[#DCE4EC]">Aún no tienes hábitos configurados</h2>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#8B9BB0]">
+            <h2 className="text-sm font-semibold text-[#EDEDED]">Aún no tienes hábitos configurados</h2>
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#A1A1AA]">
               Crea tu primer hábito binario o cuantitativo con días personalizados y empieza a construir rachas sin presión en tus días de descanso.
             </p>
             <button
               type="button"
               onClick={openCreateModal}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#FFC20D] px-4 py-2 text-xs font-semibold text-[#0D111A] hover:bg-[#E6AD05] transition-colors cursor-pointer"
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#FFC20D] px-4 py-2 text-xs font-semibold text-[#111112] hover:bg-[#E6AD05] transition-colors cursor-pointer"
             >
               <FiPlus size={14} />
               <span>Crear primer hábito</span>
@@ -701,20 +699,20 @@ export function HabitsView() {
               return (
                 <article
                   key={habit.id}
-                  className="relative flex flex-col justify-between gap-5 rounded-xl border border-[#232B3B] bg-[#141A26] p-6 transition-colors hover:border-[#313D53]"
+                  className="relative flex flex-col justify-between gap-5 rounded-xl border border-[#2E2E33] border-t-white/[0.09] bg-[#1A1A1D] p-6 shadow-[0_4px_20px_rgba(0,0,0,0.45)] transition-colors"
                 >
                   {/* Cabecera de tarjeta */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-base font-semibold text-[#DCE4EC]">
+                      <h2 className="truncate text-sm font-medium tracking-tight text-[#EDEDED]">
                         {habit.name}
                       </h2>
-                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center rounded border border-[#232B3B] bg-[#1C2436] px-2.5 py-1 text-[11px] font-medium text-[#8B9BB0]">
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center rounded bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-[#A1A1AA]">
                           {freqLabel}
                         </span>
                         {habit.reminderTime && (
-                          <span className="inline-flex items-center gap-1.5 rounded border border-[#232B3B] bg-[#182030] px-2.5 py-1 font-mono text-[10px] text-[#8B9BB0]">
+                          <span className="inline-flex items-center gap-1.5 rounded bg-white/[0.03] px-2.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
                             <FiClock size={11} />
                             {habit.reminderTime}
                           </span>
@@ -722,11 +720,11 @@ export function HabitsView() {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => openEditModal(habit)}
-                        className="flex h-8 w-8 items-center justify-center rounded text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] transition-colors cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-white/[0.05] hover:text-[#EDEDED] transition-colors cursor-pointer"
                         title="Editar hábito"
                         aria-label={`Editar ${habit.name}`}
                       >
@@ -735,7 +733,7 @@ export function HabitsView() {
                       <button
                         type="button"
                         onClick={() => deleteHabit(habit)}
-                        className="flex h-8 w-8 items-center justify-center rounded text-[#8B9BB0] hover:bg-red-500/15 hover:text-danger transition-colors cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-red-500/15 hover:text-danger transition-colors cursor-pointer"
                         title="Eliminar hábito"
                         aria-label={`Eliminar ${habit.name}`}
                       >
@@ -744,22 +742,22 @@ export function HabitsView() {
                     </div>
                   </div>
 
-                  {/* Racha + Badge Never Miss Twice */}
-                  <div className="flex h-[52px] items-center justify-between gap-3 rounded-lg border border-[#232B3B]/80 bg-[#0D111A]/60 px-4">
+                  {/* Racha + Badge Never Miss Twice (flota directo sobre #1A1A1D) */}
+                  <div className="flex items-center justify-between gap-3 border-y border-white/[0.04] py-3">
                     <div className="flex items-center gap-2.5">
                       <LuFlame
-                        size={22}
-                        className={streak > 0 ? 'text-[#FFC20D]' : 'text-[#8B9BB0]/50'}
+                        size={20}
+                        className={streak > 0 ? 'text-[#FFC20D]' : 'text-[#A1A1AA]/50'}
                       />
                       <div className="flex items-baseline gap-2">
                         <span
-                          className={`text-2xl font-bold tabular-nums leading-none ${
-                            streak > 0 ? 'text-[#FFC20D]' : 'text-[#8B9BB0]'
+                          className={`font-mono text-2xl font-bold tracking-tighter tabular-nums leading-none ${
+                            streak > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]'
                           }`}
                         >
                           {streak}
                         </span>
-                        <span className="text-xs text-[#8B9BB0]">
+                        <span className="text-xs text-[#A1A1AA]">
                           {streak === 1 ? 'día de racha' : 'días de racha'}
                         </span>
                       </div>
@@ -767,17 +765,17 @@ export function HabitsView() {
 
                     <div className="flex h-6 items-center shrink-0">
                       {status === 'at_risk' ? (
-                        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 text-[11px] font-semibold leading-none text-amber-300">
+                        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 text-[11px] font-semibold leading-none text-amber-300">
                           <FiAlertTriangle size={11} />
                           ¡En riesgo hoy!
                         </span>
                       ) : isCompletedToday ? (
-                        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 text-[11px] font-medium leading-none text-emerald-300">
+                        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 text-[11px] font-medium leading-none text-emerald-300">
                           <FiCheck size={11} />
                           Al día
                         </span>
                       ) : status === 'healthy' && streak > 0 ? (
-                        <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-[#232B3B] bg-[#1C2436] px-2.5 text-[11px] leading-none text-[#8B9BB0]">
+                        <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-white/[0.05] px-2.5 text-[11px] leading-none text-[#A1A1AA]">
                           Racha sana
                         </span>
                       ) : null}
@@ -789,21 +787,29 @@ export function HabitsView() {
                     {habit.mode === 'quantitative' ? (
                       <div className="flex flex-col gap-3">
                         <div className="flex h-10 items-center justify-between gap-3">
-                          <div className="flex items-center gap-2.5">
-                            <input
-                              type="number"
-                              min={0}
-                              step={1}
-                              value={currentTodayVal === 0 ? '' : currentTodayVal}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const val = e.target.value === '' ? 0 : Number(e.target.value);
-                                logTodayValue(habit.id, val);
-                              }}
-                              aria-label={`Progreso de hoy para ${habit.name}`}
-                              className="h-9 w-20 rounded border border-[#232B3B] bg-[#0D111A] px-3 text-sm font-medium tabular-nums text-[#DCE4EC] outline-none focus:border-[#FFC20D] transition-colors [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                            />
-                            <span className="text-xs text-[#8B9BB0] tabular-nums">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="relative inline-flex h-9 min-w-[2.5ch] max-w-[12ch] items-center">
+                              <span
+                                aria-hidden="true"
+                                className="invisible whitespace-pre px-1 text-sm font-medium tabular-nums"
+                              >
+                                {currentTodayVal === 0 ? '0' : String(currentTodayVal)}
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={1}
+                                value={currentTodayVal === 0 ? '' : currentTodayVal}
+                                placeholder="0"
+                                onChange={(e) => {
+                                  const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                  logTodayValue(habit.id, val);
+                                }}
+                                aria-label={`Progreso de hoy para ${habit.name}`}
+                                className="absolute inset-0 h-9 w-full min-w-0 border-b border-white/[0.14] bg-transparent px-1 text-center text-sm font-medium tabular-nums text-[#EDEDED] outline-none focus:border-[#FFC20D] transition-colors [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                              />
+                            </div>
+                            <span className="text-xs text-[#A1A1AA] tabular-nums">
                               / {targetVal} {habit.unit ?? ''}
                             </span>
                           </div>
@@ -811,14 +817,14 @@ export function HabitsView() {
                           <button
                             type="button"
                             onClick={() => incrementTodayValue(habit)}
-                            className="inline-flex h-9 items-center gap-1 rounded border border-[#FFC20D]/35 bg-[#FFC20D]/15 px-3.5 text-xs font-semibold text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
+                            className="inline-flex h-8 items-center gap-1 rounded-md bg-[#FFC20D]/15 px-3 text-xs font-semibold text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
                           >
                             <FiPlus size={12} />
                             <span>1</span>
                           </button>
                         </div>
 
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#1C2436]">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${
                               isCompletedToday ? 'bg-[#FFC20D]' : 'bg-[#FFC20D]/60'
@@ -831,21 +837,21 @@ export function HabitsView() {
                       <button
                         type="button"
                         onClick={() => toggleDateForHabit(habit.id, todayStr)}
-                        className={`flex h-12 w-full items-center gap-3.5 rounded-lg border px-4 text-left transition-colors cursor-pointer ${
+                        className={`flex h-11 w-full items-center gap-3 rounded-lg px-3.5 text-left active:scale-[0.98] transition-all duration-75 cursor-pointer ${
                           isCompletedToday
-                            ? 'border-[#FFC20D]/40 bg-[#FFC20D]/10 text-[#DCE4EC]'
-                            : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:border-[#313D53] hover:text-[#DCE4EC]'
+                            ? 'bg-[#FFC20D]/12 text-[#EDEDED]'
+                            : 'bg-white/[0.03] text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#EDEDED]'
                         }`}
                         aria-pressed={isCompletedToday}
                       >
                         <span
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-all duration-150 ${
                             isCompletedToday
-                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                              : 'border-[#313D53] bg-[#0D111A] text-transparent'
+                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                              : 'border-[#3B3B42] bg-transparent text-transparent'
                           }`}
                         >
-                          <FiCheck size={14} strokeWidth={3} />
+                          <FiCheck size={13} strokeWidth={3} />
                         </span>
                         <span className="truncate text-xs font-semibold">
                           {isCompletedToday ? 'Completado hoy' : 'Marcar completado hoy'}
@@ -854,20 +860,20 @@ export function HabitsView() {
                     )}
                   </div>
 
-                  {/* Matriz de hábitos estilo InsightsView */}
-                  <div className="rounded-lg border border-[#232B3B]/70 bg-[#0D111A]/50 p-2.5 sm:p-3">
+                  {/* Matriz de hábitos (flota directo sobre #1A1A1D) */}
+                  <div className="pt-1">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium text-[#8B9BB0]">
+                      <span className="text-[10px] font-medium text-[#A1A1AA]">
                         Matriz de consistencia
                       </span>
 
                       {/* Escala tonal girasol (Niveles 0 a 4) */}
-                      <div className="flex items-center gap-1 text-[9px] text-[#8B9BB0] font-mono">
+                      <div className="flex items-center gap-1 text-[9px] text-[#A1A1AA] font-mono">
                         <span>Menos</span>
                         <div className="flex items-center gap-0.5">
                           <div
                             title="0 completado"
-                            className="h-2 w-2 rounded-[1.5px] bg-[#1C2436] border border-[#232B3B]"
+                            className="h-2 w-2 rounded-[1.5px] bg-[#242429] border border-[#2E2E33]"
                           />
                           <div
                             title={habit.mode === 'quantitative' ? 'Progreso inicial' : '—'}
@@ -896,7 +902,7 @@ export function HabitsView() {
                       return (
                         <div className="w-full">
                           {/* Fila de meses */}
-                          <div className="relative mb-1 ml-3.5 h-3 text-[8px] font-mono text-[#8B9BB0] select-none">
+                          <div className="relative mb-1 ml-3.5 h-3 text-[8px] font-mono text-[#A1A1AA] select-none">
                             {monthLabels.map((lbl, idx) => (
                               <span
                                 key={`${lbl.name}-${idx}`}
@@ -911,7 +917,7 @@ export function HabitsView() {
                           {/* Matriz: Eje Y (Días) + Columnas de Semanas (flex-1 sin scroll) */}
                           <div className="flex items-center gap-1.5 w-full">
                             {/* Eje Y: Días de la semana */}
-                            <div className="grid grid-rows-7 gap-[2px] shrink-0 text-[8px] font-mono text-[#8B9BB0] select-none">
+                            <div className="grid grid-rows-7 gap-[2px] shrink-0 text-[8px] font-mono text-[#A1A1AA] select-none">
                               {WEEKDAY_ROW_LABELS.map((dayLabel, idx) => (
                                 <div
                                   key={`row-lbl-${idx}`}
@@ -933,7 +939,7 @@ export function HabitsView() {
                                 <div key={`week-${wIdx}`} className="grid grid-rows-7 gap-[2px] min-w-0">
                                   {week.map((day, dIdx) => {
                                     let levelClass =
-                                      'bg-[#1C2436] border border-[#232B3B]';
+                                      'bg-[#242429] border border-[#2E2E33]';
                                     if (day.inRange) {
                                       if (day.level === 1) {
                                         levelClass =
@@ -950,7 +956,7 @@ export function HabitsView() {
                                       }
                                     } else {
                                       levelClass =
-                                        'bg-[#121620]/30 border border-[#232B3B]/10 opacity-30 cursor-default';
+                                        'bg-[#121620]/30 border border-[#2E2E33]/10 opacity-30 cursor-default';
                                     }
 
                                     const todayOutline =
@@ -997,14 +1003,14 @@ export function HabitsView() {
                   </div>
 
                   {/* Barra inferior de acciones: Puente a Calendario y Pomodoro */}
-                  <div className="relative flex items-center gap-3 border-t border-[#232B3B] pt-4">
+                  <div className="relative flex items-center gap-3 border-t border-white/[0.05] pt-4">
                     <button
                       type="button"
                       onClick={() => openSchedulePopover(habit)}
-                      className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer ${
                         isScheduleOpen
-                          ? 'border-[#FFC20D]/50 bg-[#FFC20D]/15 text-[#FFC20D]'
-                          : 'border-[#232B3B] bg-[#1C2436] text-[#DCE4EC] hover:border-[#313D53] hover:bg-[#232B3B]'
+                          ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                          : 'bg-white/[0.04] text-[#EDEDED] hover:bg-white/[0.08]'
                       }`}
                     >
                       <FiCalendar size={13} />
@@ -1014,7 +1020,7 @@ export function HabitsView() {
                     <button
                       type="button"
                       onClick={() => handleStartFocus(habit)}
-                      className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-[#FFC20D]/30 bg-[#FFC20D]/10 px-3.5 text-xs font-semibold text-[#FFC20D] hover:bg-[#FFC20D]/20 transition-colors cursor-pointer"
+                      className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#FFC20D]/12 px-3.5 text-xs font-semibold text-[#FFC20D] hover:bg-[#FFC20D]/20 transition-colors cursor-pointer"
                     >
                       <FiPlay size={13} />
                       <span className="truncate">Iniciar Foco</span>
@@ -1023,16 +1029,16 @@ export function HabitsView() {
                     {isScheduleOpen && (
                       <div
                         ref={schedulePopoverRef}
-                        className="absolute bottom-full left-0 z-[var(--z-menu)] mb-3 w-64 rounded-xl border border-[#232B3B] bg-[#141A26] p-4 shadow-2xl"
+                        className="absolute bottom-full left-0 z-[var(--z-menu)] mb-3 w-64 rounded-xl border border-[#2E2E33] bg-[#1A1A1D] p-4 shadow-2xl"
                       >
                         <div className="mb-2.5 flex items-center justify-between">
-                          <span className="text-xs font-semibold text-[#DCE4EC]">
+                          <span className="text-xs font-semibold text-[#EDEDED]">
                             Agendar bloque hoy
                           </span>
                           <button
                             type="button"
                             onClick={() => setScheduleHabitId(null)}
-                            className="rounded p-0.5 text-[#8B9BB0] hover:text-[#DCE4EC] cursor-pointer"
+                            className="rounded p-0.5 text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer"
                             aria-label="Cerrar selector"
                           >
                             <FiX size={13} />
@@ -1043,9 +1049,9 @@ export function HabitsView() {
                             type="time"
                             value={scheduleTime}
                             onChange={(e) => setScheduleTime(e.target.value)}
-                            className="flex-1 rounded border border-[#232B3B] bg-[#0D111A] px-2.5 py-1.5 text-xs text-[#DCE4EC] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
+                            className="flex-1 rounded border border-[#2E2E33] bg-[#111112] px-2.5 py-1.5 text-xs text-[#EDEDED] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
                           />
-                          <span className="shrink-0 font-mono text-[11px] text-[#8B9BB0]">
+                          <span className="shrink-0 font-mono text-[11px] text-[#A1A1AA]">
                             {habit.defaultDurationMin ?? 30}m
                           </span>
                         </div>
@@ -1053,7 +1059,7 @@ export function HabitsView() {
                           type="button"
                           disabled={scheduling}
                           onClick={() => void handleScheduleEvent(habit)}
-                          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#FFC20D] px-3 py-1.5 text-xs font-semibold text-[#0D111A] hover:bg-[#E6AD05] disabled:opacity-50 transition-colors cursor-pointer"
+                          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#FFC20D] px-3 py-1.5 text-xs font-semibold text-[#111112] hover:bg-[#E6AD05] disabled:opacity-50 transition-colors cursor-pointer"
                         >
                           <FiCalendar size={12} />
                           <span>{scheduling ? 'Agendando...' : 'Agendar hoy'}</span>
@@ -1079,19 +1085,19 @@ export function HabitsView() {
             aria-modal="true"
             aria-labelledby="habit-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-[#232B3B] bg-[#141A26] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-[#2E2E33] bg-[#1A1A1D] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
           >
-            <div className="flex items-center justify-between border-b border-[#232B3B] px-6 py-4">
+            <div className="flex items-center justify-between border-b border-[#2E2E33] px-6 py-4">
               <div className="flex items-center gap-2.5">
                 <LuFlame size={17} className="text-[#FFC20D]" />
-                <h2 id="habit-modal-title" className="text-sm font-semibold text-[#DCE4EC]">
+                <h2 id="habit-modal-title" className="text-sm font-semibold text-[#EDEDED]">
                   {formState.id ? 'Editar Hábito' : 'Nuevo Hábito'}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-7 w-7 items-center justify-center rounded text-[#8B9BB0] hover:bg-[#1C2436] hover:text-[#DCE4EC] transition-colors cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED] transition-colors cursor-pointer"
                 aria-label="Cerrar modal"
               >
                 <FiX size={15} />
@@ -1109,7 +1115,7 @@ export function HabitsView() {
               <div>
                 <label
                   htmlFor="habit-name-input"
-                  className="mb-2 block text-xs font-medium text-[#8B9BB0]"
+                  className="mb-2 block text-xs font-medium text-[#A1A1AA]"
                 >
                   Nombre del hábito
                 </label>
@@ -1123,13 +1129,13 @@ export function HabitsView() {
                     setFormState((prev) => ({ ...prev, name: e.target.value }));
                   }}
                   placeholder="Ej. Leer 20 páginas, Meditar, Entrenar..."
-                  className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3.5 py-2.5 text-sm text-[#DCE4EC] placeholder-[#8B9BB0]/45 outline-none focus:border-[#FFC20D] transition-colors"
+                  className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none focus:border-[#FFC20D] transition-colors"
                 />
               </div>
 
               {/* Modo: Binario vs Cuantitativo */}
               <div>
-                <span className="mb-2 block text-xs font-medium text-[#8B9BB0]">Modo</span>
+                <span className="mb-2 block text-xs font-medium text-[#A1A1AA]">Modo</span>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -1137,7 +1143,7 @@ export function HabitsView() {
                     className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       formState.mode === 'binary'
                         ? 'border-[#FFC20D]/50 bg-[#FFC20D]/15 text-[#FFC20D]'
-                        : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:text-[#DCE4EC]'
+                        : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                     }`}
                   >
                     Binario (Sí / No)
@@ -1148,7 +1154,7 @@ export function HabitsView() {
                     className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       formState.mode === 'quantitative'
                         ? 'border-[#FFC20D]/50 bg-[#FFC20D]/15 text-[#FFC20D]'
-                        : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:text-[#DCE4EC]'
+                        : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                     }`}
                   >
                     Cuantitativo (Meta)
@@ -1160,7 +1166,7 @@ export function HabitsView() {
                     <div>
                       <label
                         htmlFor="habit-target-input"
-                        className="mb-1.5 block text-[11px] text-[#8B9BB0]"
+                        className="mb-1.5 block text-[11px] text-[#A1A1AA]"
                       >
                         Meta numérica
                       </label>
@@ -1176,13 +1182,13 @@ export function HabitsView() {
                             targetValue: Math.max(1, Number(e.target.value) || 1),
                           }))
                         }
-                        className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-2 text-sm text-[#DCE4EC] outline-none focus:border-[#FFC20D]"
+                        className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] outline-none focus:border-[#FFC20D]"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="habit-unit-input"
-                        className="mb-1.5 block text-[11px] text-[#8B9BB0]"
+                        className="mb-1.5 block text-[11px] text-[#A1A1AA]"
                       >
                         Unidad de medida
                       </label>
@@ -1194,7 +1200,7 @@ export function HabitsView() {
                           setFormState((prev) => ({ ...prev, unit: e.target.value }))
                         }
                         placeholder="páginas, vasos, min..."
-                        className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-2 text-sm text-[#DCE4EC] placeholder-[#8B9BB0]/45 outline-none focus:border-[#FFC20D]"
+                        className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none focus:border-[#FFC20D]"
                       />
                     </div>
                   </div>
@@ -1203,7 +1209,7 @@ export function HabitsView() {
 
               {/* Frecuencia */}
               <div>
-                <span className="mb-2 block text-xs font-medium text-[#8B9BB0]">Frecuencia</span>
+                <span className="mb-2 block text-xs font-medium text-[#A1A1AA]">Frecuencia</span>
                 <div className="grid grid-cols-3 gap-2.5">
                   {(
                     [
@@ -1222,7 +1228,7 @@ export function HabitsView() {
                       className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
                         formState.frequencyType === opt.id
                           ? 'border-[#FFC20D]/50 bg-[#FFC20D]/15 text-[#FFC20D] font-semibold'
-                          : 'border-[#232B3B] bg-[#182030] text-[#8B9BB0] hover:text-[#DCE4EC]'
+                          : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                       }`}
                     >
                       {opt.label}
@@ -1231,7 +1237,7 @@ export function HabitsView() {
                 </div>
 
                 {formState.frequencyType === 'specific_days' && (
-                  <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[#232B3B] bg-[#0D111A]/60 p-2.5">
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[#2E2E33] bg-[#111112]/60 p-2.5">
                     {DAY_CHIPS.map((chip) => {
                       const active = formState.targetDays.includes(chip.day);
                       return (
@@ -1243,8 +1249,8 @@ export function HabitsView() {
                           onClick={() => toggleDayChip(chip.day)}
                           className={`flex h-8 flex-1 items-center justify-center rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
                             active
-                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                              : 'border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#DCE4EC]'
+                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                              : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                           }`}
                         >
                           {chip.label}
@@ -1255,8 +1261,8 @@ export function HabitsView() {
                 )}
 
                 {formState.frequencyType === 'times_per_week' && (
-                  <div className="mt-3 flex items-center justify-between gap-2.5 rounded-lg border border-[#232B3B] bg-[#0D111A]/60 px-3.5 py-2.5">
-                    <span className="text-xs text-[#8B9BB0]">Meta semanal:</span>
+                  <div className="mt-3 flex items-center justify-between gap-2.5 rounded-lg border border-[#2E2E33] bg-[#111112]/60 px-3.5 py-2.5">
+                    <span className="text-xs text-[#A1A1AA]">Meta semanal:</span>
                     <div className="flex items-center gap-1.5">
                       {[1, 2, 3, 4, 5, 6].map((n) => (
                         <button
@@ -1267,8 +1273,8 @@ export function HabitsView() {
                           }
                           className={`flex h-7 w-7 items-center justify-center rounded border text-xs font-semibold transition-colors cursor-pointer ${
                             formState.weeklyTargetCount === n
-                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#0D111A]'
-                              : 'border-[#232B3B] bg-[#1C2436] text-[#8B9BB0] hover:text-[#DCE4EC]'
+                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                              : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                           }`}
                         >
                           {n}
@@ -1284,7 +1290,7 @@ export function HabitsView() {
                 <div>
                   <label
                     htmlFor="habit-duration-input"
-                    className="mb-2 block text-xs font-medium text-[#8B9BB0]"
+                    className="mb-2 block text-xs font-medium text-[#A1A1AA]"
                   >
                     Duración sugerida (min)
                   </label>
@@ -1301,13 +1307,13 @@ export function HabitsView() {
                         defaultDurationMin: Number(e.target.value) || 30,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-2 text-sm text-[#DCE4EC] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] outline-none focus:border-[#FFC20D]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="habit-reminder-input"
-                    className="mb-2 block text-xs font-medium text-[#8B9BB0]"
+                    className="mb-2 block text-xs font-medium text-[#A1A1AA]"
                   >
                     Hora sugerida (opcional)
                   </label>
@@ -1318,23 +1324,23 @@ export function HabitsView() {
                     onChange={(e) =>
                       setFormState((prev) => ({ ...prev, reminderTime: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-[#232B3B] bg-[#0D111A] px-3 py-2 text-sm text-[#DCE4EC] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
                   />
                 </div>
               </div>
 
               {/* Pie del modal */}
-              <div className="mt-1 flex items-center justify-end gap-2.5 border-t border-[#232B3B] pt-4">
+              <div className="mt-1 flex items-center justify-end gap-2.5 border-t border-[#2E2E33] pt-4">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-[#232B3B] bg-[#1C2436] px-4 py-2 text-xs font-medium text-[#8B9BB0] hover:text-[#DCE4EC] transition-colors cursor-pointer"
+                  className="rounded-lg border border-[#2E2E33] bg-[#242429] px-4 py-2 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#FFC20D] px-4 py-2 text-xs font-semibold text-[#0D111A] hover:bg-[#E6AD05] transition-colors cursor-pointer"
+                  className="rounded-lg bg-[#FFC20D] px-4 py-2 text-xs font-semibold text-[#111112] hover:bg-[#E6AD05] transition-colors cursor-pointer"
                 >
                   Guardar
                 </button>

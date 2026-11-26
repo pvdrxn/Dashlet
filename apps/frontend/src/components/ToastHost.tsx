@@ -65,17 +65,17 @@ export function ToastHost() {
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-[#141A26]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.6)] backdrop-blur-md transition-all ${
-              isReminder ? 'border-[#FFC20D]/40' : 'border-[#232B3B]'
+            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-[#1A1A1D]/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.6)] backdrop-blur-md transition-all ${
+              isReminder ? 'border-[#FFC20D]/40' : 'border-[#2E2E33]'
             }`}
           >
             <div
-              className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#232B3B] bg-[#1C2436] ${
+              className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#2E2E33] bg-[#242429] ${
                 isReminder
                   ? 'text-[#FFC20D]'
                   : isSuccess
                     ? 'text-emerald-400'
-                    : 'text-[#8B9BB0]'
+                    : 'text-[#A1A1AA]'
               }`}
             >
               {isReminder ? (
@@ -87,16 +87,16 @@ export function ToastHost() {
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-[#DCE4EC]">{toast.title}</p>
+              <p className="truncate text-xs font-semibold text-[#EDEDED]">{toast.title}</p>
               {toast.body && (
-                <p className="mt-0.5 truncate text-[11px] text-[#8B9BB0]">{toast.body}</p>
+                <p className="mt-0.5 truncate text-[11px] text-[#A1A1AA]">{toast.body}</p>
               )}
             </div>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="Cerrar notificación"
-              className="rounded p-0.5 text-[#8B9BB0] transition-colors hover:bg-[#1C2436] hover:text-[#DCE4EC] cursor-pointer"
+              className="rounded p-0.5 text-[#A1A1AA] transition-colors hover:bg-[#242429] hover:text-[#EDEDED] cursor-pointer"
             >
               <FiX size={13} />
             </button>

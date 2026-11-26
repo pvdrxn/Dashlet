@@ -1471,7 +1471,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
       <div className="flex h-full min-h-0 flex-col">
         {/* Barra contextual para crear/editar enlaces */}
         {linkEditorOpen && (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#232B3B] bg-[#0D111A] px-3 py-1.5 text-xs">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#2E2E33] bg-[#111112] px-3 py-1.5 text-xs">
             <FiLink size={12} className="shrink-0 text-[#FFC20D]" />
             <input
               ref={linkTextInputRef}
@@ -1489,7 +1489,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
               }}
               placeholder="Texto del enlace"
               aria-label="Texto del enlace"
-              className="w-36 min-w-0 rounded border border-[#232B3B] bg-[#141A26] px-2 py-1 text-[11px] text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none focus:border-[#FFC20D]/50"
+              className="w-36 min-w-0 rounded border border-[#2E2E33] bg-[#1A1A1D] px-2 py-1 text-[11px] text-[#EDEDED] placeholder-[#A1A1AA]/50 outline-none focus:border-[#FFC20D]/50"
             />
             <input
               ref={linkUrlInputRef}
@@ -1507,7 +1507,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
               }}
               placeholder="https://..."
               aria-label="URL del enlace"
-              className="flex-1 min-w-[160px] rounded border border-[#232B3B] bg-[#141A26] px-2 py-1 font-mono text-[11px] text-[#DCE4EC] placeholder-[#8B9BB0]/50 outline-none focus:border-[#FFC20D]/50"
+              className="flex-1 min-w-[160px] rounded border border-[#2E2E33] bg-[#1A1A1D] px-2 py-1 font-mono text-[11px] text-[#EDEDED] placeholder-[#A1A1AA]/50 outline-none focus:border-[#FFC20D]/50"
             />
             <button
               type="button"
@@ -1523,7 +1523,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
                 onClick={() => handleRemoveLink()}
                 title="Quitar enlace"
                 aria-label="Quitar enlace"
-                className="flex items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] p-1 text-[#8B9BB0] hover:border-danger/40 hover:text-danger cursor-pointer"
+                className="flex items-center justify-center rounded border border-[#2E2E33] bg-[#242429] p-1 text-[#A1A1AA] hover:border-danger/40 hover:text-danger cursor-pointer"
               >
                 <FiTrash2 size={11} />
               </button>
@@ -1533,7 +1533,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
               onClick={closeLinkEditor}
               title="Cancelar"
               aria-label="Cancelar"
-              className="flex items-center justify-center rounded border border-[#232B3B] bg-[#1C2436] p-1 text-[#8B9BB0] hover:text-[#DCE4EC] cursor-pointer"
+              className="flex items-center justify-center rounded border border-[#2E2E33] bg-[#242429] p-1 text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer"
             >
               <FiX size={11} />
             </button>
