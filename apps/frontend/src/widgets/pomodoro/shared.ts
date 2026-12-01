@@ -108,17 +108,13 @@ export function formatTimeShort(seconds: number): string {
 }
 
 /**
- * El display del cronografo: `HH:MM:SS,SP`.
- *
- * La coma separa la centesima en vez de un punto, que es como lo muestran los
- * cronografos. `SP` son dos digitos de centesima.
+ * El display del cronografo: `HH:MM:SS` (sin centesimas).
  */
 export function formatStopwatch(ms: number): string {
   const safe = Math.max(0, ms);
-  const cs = Math.floor(safe / 10) % 100;
   const total = Math.floor(safe / 1000);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(Math.floor(total / 3600))}:${p(Math.floor(total / 60) % 60)}:${p(total % 60)},${p(cs)}`;
+  return `${p(Math.floor(total / 3600))}:${p(Math.floor(total / 60) % 60)}:${p(total % 60)}`;
 }
 
 /**

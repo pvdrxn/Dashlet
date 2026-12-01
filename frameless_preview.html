@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashlet — Concepto Frameless (Sin Cajas)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
+      background-color: #0E0E11; /* Lienzo Obsidian Mate */
+      color: #EDEDED;
+      min-height: 100vh;
+      display: flex;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    /* Floating Sidebar Simulated */
+    .sidebar {
+      position: fixed;
+      left: 24px;
+      top: 24px;
+      width: 58px;
+      height: calc(100vh - 48px);
+      background: rgba(26, 26, 29, 0.75);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 0;
+      gap: 16px;
+      z-index: 50;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.6);
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #FFC20D;
+      color: #0E0E11;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      margin-bottom: 6px;
+      box-shadow: 0 0 16px rgba(255,194,13,0.3);
+    }
+    .nav-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #71717A;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .nav-btn.active {
+      background: #FFC20D;
+      color: #0E0E11;
+      box-shadow: 0 0 16px rgba(255,194,13,0.35);
+    }
+    .nav-btn:hover:not(.active) {
+      background: rgba(255,255,255,0.06);
+      color: #EDEDED;
+    }
+
+    /* Main Canvas Content */
+    .main-canvas {
+      margin-left: 110px;
+      flex: 1;
+      padding: 36px 48px 48px 24px;
+      max-width: 1540px;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    /* Top Greeting / Status Header - Totally Frameless */
+    .status-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .header-date {
+      font-size: 13px;
+      color: #FFC20D;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      margin-bottom: 4px;
+    }
+    .header-greeting {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #FFFFFF;
+    }
+    .header-stats {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #A1A1AA;
+    }
+    .stat-pill strong {
+      color: #EDEDED;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .btn-zen {
+      background: #FFC20D;
+      color: #0E0E11;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 9999px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.15s;
+      box-shadow: 0 4px 14px rgba(255,194,13,0.25);
+    }
+    .btn-zen:hover {
+      background: #E6AD05;
+      transform: translateY(-1px);
+    }
+
+    /* 3-Column Frameless Grid */
+    .cockpit-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 1.1fr;
+      gap: 48px; /* Espacio respiratorio amplio sin bordes */
+      align-items: start;
+    }
+
+    /* Column Section */
+    .section-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Column Header */
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #71717A;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .section-title a {
+      color: #71717A;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 500;
+      transition: color 0.15s;
+    }
+    .section-title a:hover {
+      color: #FFC20D;
+    }
+
+    /* ------------------------------------------- */
+    /* COLUMNA 1: Tareas y Foco Flotantes          */
+    /* ------------------------------------------- */
+
+    /* Instrumento de Reloj Flotante */
+    .floating-timer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.02);
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      margin-bottom: 8px;
+    }
+    .timer-digits {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: #EDEDED;
+      line-height: 1;
+    }
+    .timer-badge {
+      font-size: 10px;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: #FFC20D;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+    .timer-controls {
+      display: flex;
+      gap: 8px;
+    }
+    .timer-btn {
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s;
+    }
+    .timer-btn-primary {
+      background: #FFC20D;
+      color: #0E0E11;
+    }
+    .timer-btn-sec {
+      background: rgba(255, 255, 255, 0.06);
+      color: #A1A1AA;
+    }
+    .timer-btn-sec:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #EDEDED;
+    }
+
+    /* Input Rápido al Ras (Sin panel) */
+    .quick-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 10px 14px;
+      transition: all 0.15s;
+    }
+    .quick-input-wrap:focus-within {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 194, 13, 0.4);
+      box-shadow: 0 0 16px rgba(255,194,13,0.1);
+    }
+    .quick-input-wrap span {
+      color: #71717A;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .quick-input {
+      background: transparent;
+      border: none;
+      outline: none;
+      font-size: 13px;
+      color: #EDEDED;
+      width: 100%;
+    }
+    .quick-input::placeholder {
+      color: #52525B;
+    }
+
+    /* Filas de Tareas Flotando en el Canvas */
+    .tasks-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 6px; /* Separación natural por aire */
+    }
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      transition: all 0.12s ease-out;
+      cursor: pointer;
+    }
+    .task-row:hover {
+      background: rgba(255, 255, 255, 0.035);
+    }
+    /* Tarea Activa / Vinculada al Temporizador */
+    .task-row.focused {
+      background: rgba(255, 194, 13, 0.08);
+      border-color: rgba(255, 194, 13, 0.22);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    }
+    .task-row.focused .task-text {
+      color: #FFC20D;
+      font-weight: 600;
+    }
+
+    .custom-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      border: 1.5px solid #3F3F46;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: transparent;
+      transition: all 0.1s;
+      flex-shrink: 0;
+    }
+    .custom-check.checked {
+      background: #FFC20D;
+      border-color: #FFC20D;
+      color: #0E0E11;
+    }
+    .task-text {
+      font-size: 13px;
+      color: #D4D4D8;
+      flex: 1;
+      line-height: 1.4;
+      transition: color 0.15s;
+    }
+    .task-text.completed {
+      text-decoration: line-through;
+      color: #52525B;
+    }
+    .task-tag {
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      color: #A1A1AA;
+    }
+
+    /* ------------------------------------------- */
+    /* COLUMNA 2: Timeline de Agenda al Ras        */
+    /* ------------------------------------------- */
+    .timeline-stream {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      padding-left: 20px;
+      gap: 16px;
+    }
+    /* Línea vertical guía sutil (sin caja) */
+    .timeline-rail {
+      position: absolute;
+      left: 6px;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .timeline-node {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      transition: all 0.15s;
+    }
+    .timeline-node:hover {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .timeline-node::before {
+      content: "";
+      position: absolute;
+      left: -20px;
+      top: 14px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #3F3F46;
+      border: 2px solid #0E0E11;
+    }
+    .timeline-node.current {
+      background: rgba(255, 194, 13, 0.05);
+      border-color: rgba(255, 194, 13, 0.2);
+    }
+    .timeline-node.current::before {
+      background: #FFC20D;
+      box-shadow: 0 0 10px #FFC20D;
+    }
+    .node-time {
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #71717A;
+    }
+    .node-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #EDEDED;
+    }
+    .node-pill {
+      display: inline-block;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      align-self: flex-start;
+      margin-top: 2px;
+    }
+
+    /* ------------------------------------------- */
+    /* COLUMNA 3: Hábitos y Nota Rápida            */
+    /* ------------------------------------------- */
+    .habits-chips {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .habit-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      transition: all 0.15s;
+    }
+    .habit-chip:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .habit-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: #D4D4D8;
+    }
+    .habit-streak {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: #FFC20D;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* Mini Scratchpad Flotante */
+    .scratchpad-wrap {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .scratchpad-area {
+      width: 100%;
+      height: 140px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      border-radius: 10px;
+      padding: 12px 14px;
+      color: #EDEDED;
+      font-size: 12px;
+      line-height: 1.6;
+      resize: none;
+      outline: none;
+      transition: all 0.15s;
+    }
+    .scratchpad-area:focus {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 194, 13, 0.3);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating Capsule Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">D</div>
+    <div class="nav-btn active" title="Dashboard">⊞</div>
+    <div class="nav-btn" title="Modo Zen">🧘</div>
+    <div class="nav-btn" title="Calendario">📅</div>
+    <div class="nav-btn" title="Hábitos">🔥</div>
+    <div class="nav-btn" title="Notas">📝</div>
+    <div style="margin-top:auto;" class="nav-btn" title="Papelera">🗑</div>
+  </aside>
+
+  <!-- Main Pure Canvas -->
+  <main class="main-canvas">
+
+    <!-- Status Header: Sin cajas, al ras -->
+    <header class="status-header">
+      <div>
+        <div class="header-date">JUEVES, 26 DE NOVIEMBRE</div>
+        <h1 class="header-greeting">Hoy en foco, Juan</h1>
+      </div>
+
+      <div class="header-stats">
+        <div class="stat-pill">
+          Foco: <strong>2h 15m</strong>
+        </div>
+        <div class="stat-pill">
+          Tareas: <strong>3/7</strong>
+        </div>
+        <div class="stat-pill">
+          Hábitos: <strong>2/4</strong>
+        </div>
+        <button class="btn-zen">🧘 Entrar a Modo Zen</button>
+      </div>
+    </header>
+
+    <!-- Cockpit Grid: 3 Columnas sin tarjetas envolventes -->
+    <div class="cockpit-grid">
+
+      <!-- COLUMNA 1: Tareas y Temporizador -->
+      <section class="section-col">
+        <div class="section-title">
+          <span>Enfoque y Tareas</span>
+          <a href="#">Modo Zen ↗</a>
+        </div>
+
+        <!-- Instrumento de Temporizador Flotante -->
+        <div class="floating-timer">
+          <div>
+            <div class="timer-badge">● SPRINT EN CURSO</div>
+            <div class="timer-digits">24:18</div>
+          </div>
+          <div class="timer-controls">
+            <button class="timer-btn timer-btn-primary">⏸ Pausar</button>
+            <button class="timer-btn timer-btn-sec">↺</button>
+          </div>
+        </div>
+
+        <!-- Input Rápido -->
+        <div class="quick-input-wrap">
+          <span>+</span>
+          <input type="text" class="quick-input" placeholder="Añadir tarea rápida para hoy (Enter)..." />
+        </div>
+
+        <!-- Tareas Flotando en el Fondo -->
+        <div class="tasks-stream">
+          <!-- Tarea Enfocada (Resaltada en P2) -->
+          <div class="task-row focused">
+            <div class="custom-check">✓</div>
+            <span class="task-text">Revisar arquitectura del Daily Cockpit</span>
+            <span class="task-tag" style="color:#FFC20D; border:1px solid rgba(255,194,13,0.3);">EN CURSO</span>
+          </div>
+
+          <div class="task-row">
+            <div class="custom-check"></div>
+            <span class="task-text">Escribir documentación de vistas dedicadas</span>
+            <span class="task-tag">30m</span>
+          </div>
+
+          <div class="task-row">
+            <div class="custom-check"></div>
+            <span class="task-text">Verificar compilación con pnpm build</span>
+            <span class="task-tag">15m</span>
+          </div>
+
+          <div class="task-row">
+            <div class="custom-check checked">✓</div>
+            <span class="task-text completed">Configurar tokens de paleta Obsidian</span>
+            <span class="task-tag" style="opacity:0.5;">HECHO</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMNA 2: Agenda y Línea de Tiempo -->
+      <section class="section-col">
+        <div class="section-title">
+          <span>Agenda de Hoy</span>
+          <a href="#">Calendario ↗</a>
+        </div>
+
+        <!-- Stream vertical cronológico -->
+        <div class="timeline-stream">
+          <div class="timeline-rail"></div>
+
+          <div class="timeline-node current">
+            <div class="node-time">11:30 - 12:30 · EN CURSO</div>
+            <div class="node-title">Diseño de Interfaz & Sprint de Enfoque</div>
+            <span class="node-pill" style="background:rgba(255,194,13,0.15); color:#FFC20D;">Deep Work</span>
+          </div>
+
+          <div class="timeline-node">
+            <div class="node-time">14:00 - 15:00 · EN 1H 30M</div>
+            <div class="node-title">Sincronización de progreso y notas</div>
+            <span class="node-pill" style="background:rgba(127,147,170,0.15); color:#9FB2C8;">Revisión</span>
+          </div>
+
+          <div class="timeline-node">
+            <div class="node-time">17:30 - 18:00</div>
+            <div class="node-title">Cierre de jornada (Daily Shutdown)</div>
+            <span class="node-pill" style="background:rgba(161,161,170,0.15); color:#A1A1AA;">Rutina</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUMNA 3: Hábitos y Nota Diaria -->
+      <section class="section-col">
+        <div class="section-title">
+          <span>Hábitos de Hoy</span>
+          <a href="#">Ver todos ↗</a>
+        </div>
+
+        <div class="habits-chips">
+          <div class="habit-chip">
+            <div class="habit-left">
+              <div class="custom-check checked">✓</div>
+              <span>Lectura técnica (20 páginas)</span>
+            </div>
+            <div class="habit-streak">🔥 12</div>
+          </div>
+
+          <div class="habit-chip">
+            <div class="habit-left">
+              <div class="custom-check"></div>
+              <span>Entrenamiento de fuerza</span>
+            </div>
+            <div class="habit-streak">🔥 4</div>
+          </div>
+
+          <div class="habit-chip">
+            <div class="habit-left">
+              <div class="custom-check"></div>
+              <span>Hidratación (2.5L)</span>
+            </div>
+            <div class="habit-streak">🔥 8</div>
+          </div>
+        </div>
+
+        <!-- Mini Scratchpad -->
+        <div class="scratchpad-wrap">
+          <div class="section-title">
+            <span>Nota del Día (2026-11-26.md)</span>
+            <a href="#">Notas ↗</a>
+          </div>
+          <textarea class="scratchpad-area" placeholder="Anota cualquier idea rápida o pensamiento distractor aquí sin salir de tu flujo..."></textarea>
+        </div>
+      </section>
+
+    </div>
+
+  </main>
+
+</body>
+</html>

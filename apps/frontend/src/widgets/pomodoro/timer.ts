@@ -75,8 +75,6 @@ const TICK_MS = 1000;
  * Solo baja la cadencia cuando hace falta. Con un pomodoro normal o con todos
  * los widgets retraidos corre a 1s como antes.
  */
-const FAST_MS = 100;
-
 let worker: Worker | null = null;
 let ticking = false;
 let tickingMs = TICK_MS;
@@ -109,7 +107,7 @@ function ensureWorker(): Worker {
 function syncWorker() {
   const w = ensureWorker();
   const running = [...entries.values()].filter((e) => e.cfg.state === 'running');
-  const ms = running.some((e) => e.cfg.technique === 'countup') ? FAST_MS : TICK_MS;
+  const ms = TICK_MS;
   if (running.length) {
     if (!ticking || tickingMs !== ms) {
       w.postMessage({ t: 'start', ms });
@@ -130,9 +128,9 @@ function breakMinutesFor(cfg: PomodoroConfig): number {
     : cfg.restMinutes;
 }
 
-/** Instante de pared al que se ancla `remainingSeconds`, o desde el que corre el stopwatch. */
+/** Instante de pared al que se ancla `remainingSeconds`, o desde el que corre el tramo actual del stopwatch. */
 function anchorFor(cfg: PomodoroConfig): number {
-  if (cfg.technique === 'countup') return Date.now() - cfg.elapsedMs;
+  if (cfg.technique === 'countup') return Date.now();
   const total = cfg.phase === 'break' ? breakMinutesFor(cfg) * 60 : cfg.workMinutes * 60;
   return Date.now() - (total - cfg.remainingSeconds) * 1000;
 }
@@ -237,9 +235,11 @@ function tickAll() {
       if (seconds !== cfg.elapsedSeconds) {
         if (entry.write) entry.write(next);
         else void api.updateWidget(entry.widgetId, { config: next });
-      }
-      if (cfg.linkedTaskId) {
-        widgetBus.emit('timer:tick', { taskId: cfg.linkedTaskId, elapsed: seconds, remaining: 0 });
+        widgetBus.emit('timer:tick', {
+          taskId: cfg.linkedTaskId ?? '',
+          elapsed: seconds,
+          remaining: 0,
+        });
       }
       continue;
     }
@@ -279,9 +279,9 @@ function tickAll() {
     }
 
     commit(entry, { ...cfg, remainingSeconds: remaining });
-    if (cfg.linkedTaskId) {
+    if (cfg.phase === 'work' || cfg.linkedTaskId) {
       widgetBus.emit('timer:tick', {
-        taskId: cfg.linkedTaskId,
+        taskId: cfg.linkedTaskId ?? '',
         elapsed,
         remaining,
       });
@@ -423,6 +423,15 @@ export function registerPomodoroTimer(widgetId: string, raw: Record<string, unkn
       next.remainingSeconds = prev.remainingSeconds;
       next.elapsedMs = prev.elapsedMs;
       next.elapsedSeconds = prev.elapsedSeconds;
+    }
+  }
+
+  if (!wasUnwatched && wasRunning && next.state === 'running' && !durationChanged) {
+    if (next.technique === 'countup' && prev.elapsedMs > next.elapsedMs) {
+      next.elapsedMs = prev.elapsedMs;
+      next.elapsedSeconds = prev.elapsedSeconds;
+    } else if (next.technique !== 'countup' && prev.remainingSeconds < next.remainingSeconds) {
+      next.remainingSeconds = prev.remainingSeconds;
     }
   }
 
@@ -615,21 +624,15 @@ export function unlinkPomodoroTask(widgetId: string): void {
   if (!entry) return;
   const cfg = entry.cfg;
   const prevTaskId = cfg.linkedTaskId;
+  const wasRunning = cfg.state === 'running';
   commit(entry, {
     ...cfg,
     linkedTaskId: undefined,
     linkedTaskName: undefined,
-    state: 'idle',
-    phase: 'work',
-    remainingSeconds: cfg.workMinutes * 60,
-    elapsedMs: 0,
-    elapsedSeconds: 0,
-    cycleCount: 0,
+    state: wasRunning ? 'paused' : cfg.state,
   });
-  entry.baselineMs = 0;
-  entry.startTime = anchorFor(entry.cfg);
-  if (prevTaskId) {
-    widgetBus.emit('timer:reset', { taskId: prevTaskId });
+  if (prevTaskId && wasRunning) {
+    widgetBus.emit('timer:pause', { taskId: prevTaskId });
   }
   widgetBus.emit('task:deselect', {});
   syncWorker();
@@ -734,6 +737,7 @@ widgetBus.on('task:deleted', ({ taskId }) => {
     });
     // El registro quedo en `idle`, o sea que ya no corre. Reanclar para que un
     // `start` posterior mida desde el valor recien escrito.
+    entry.baselineMs = 0;
     entry.startTime = anchorFor(entry.cfg);
     widgetBus.emit('timer:reset', { taskId });
   }

@@ -5,17 +5,17 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   FiCheck,
-  FiClock,
-  FiFileText,
-  FiPause,
-  FiPlay,
-  FiPlus,
-  FiRotateCcw,
-  FiSkipForward,
   FiCheckSquare,
+  FiChevronDown,
+  FiChevronRight,
+  FiFileText,
+  FiPlus,
+  FiSkipForward,
   FiX,
 } from 'react-icons/fi';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -28,13 +28,13 @@ import {
   createNote,
   updateNote,
 } from '../../api/notes';
+import { PrecisionTimerDial } from '../../components/PrecisionTimerDial';
 import { RichMarkdownEditor } from '../../components/notes/RichMarkdownEditor';
 import { getLiveConfig, subscribeLiveConfig } from '../../widgets/live-config';
 import {
   TECHNIQUES,
   TECHNIQUE_KEYS,
   formatStopwatch,
-  formatTimeShort,
   normalizeConfig,
   type Technique,
 } from '../../widgets/pomodoro/shared';
@@ -53,6 +53,20 @@ import {
   type TodoTab,
 } from '../../widgets/todo-list/todo-utils';
 import { widgetBus } from '../../widgets/widget-bus';
+
+function formatMMSS(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+const GLOW_DIVIDER_STYLE: CSSProperties = {
+  opacity: 'var(--glow-opacity, 0)',
+  backgroundImage:
+    'radial-gradient(180px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 194, 13, 0.85), transparent 70%)',
+  filter: 'drop-shadow(0 0 3px rgba(255, 194, 13, 0.45))',
+};
 
 function extractTabsFromConfig(config: Record<string, unknown>): {
   tabs: TodoTab[];
@@ -79,19 +93,90 @@ function extractTabsFromConfig(config: Record<string, unknown>): {
 }
 
 export function ZenView() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const handlePointerMove = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    const x = e.clientX;
+    const y = e.clientY;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const root = containerRef.current;
+      if (!root) return;
+      root.style.setProperty('--glow-opacity', '1');
+      const targets = root.querySelectorAll<HTMLElement>('[data-glow-divider], .hover-glow-border');
+      for (const el of targets) {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty('--mx', `${x - rect.left}px`);
+        el.style.setProperty('--my', `${y - rect.top}px`);
+      }
+    });
+  }, []);
+
+  const handlePointerLeave = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const el = containerRef.current;
+    if (el) el.style.setProperty('--glow-opacity', '0');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
   const [pomoWidgetId, setPomoWidgetId] = useState<string | null>(() => getPrimaryPomodoroId());
 
   const [todoTabs, setTodoTabs] = useState<TodoTab[]>([]);
   const [selectedTabId, setSelectedTabId] = useState<string>('');
   const [quickTaskText, setQuickTaskText] = useState('');
+  const [quickTaskUrgency, setQuickTaskUrgency] = useState<0 | 1 | 2 | 3>(0);
+  const [linkingOutTaskId, setLinkingOutTaskId] = useState<string | null>(null);
+  const linkingOutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [enteringTaskId, setEnteringTaskId] = useState<string | null>(null);
+  const enteringTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showCompletedTodos, setShowCompletedTodos] = useState(false);
+  const [todoTabMenuOpen, setTodoTabMenuOpen] = useState(false);
+  const todoTabMenuRef = useRef<HTMLDivElement>(null);
 
   // Toggle panel derecho: To-Do vs Notas
   const [panelMode, setPanelMode] = useState<'todo' | 'notes'>('todo');
   const [notesList, setNotesList] = useState<NoteFileDto[]>([]);
   const [selectedNoteFilename, setSelectedNoteFilename] = useState<string>('');
+  const [noteMenuOpen, setNoteMenuOpen] = useState(false);
+  const noteMenuRef = useRef<HTMLDivElement>(null);
   const [noteContent, setNoteContent] = useState<string>('');
   const [noteLoading, setNoteLoading] = useState<boolean>(false);
   const [noteSaveStatus, setNoteSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  useEffect(() => {
+    if (!todoTabMenuOpen && !noteMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (todoTabMenuOpen && !todoTabMenuRef.current?.contains(target)) {
+        setTodoTabMenuOpen(false);
+      }
+      if (noteMenuOpen && !noteMenuRef.current?.contains(target)) {
+        setNoteMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTodoTabMenuOpen(false);
+        setNoteMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [todoTabMenuOpen, noteMenuOpen]);
 
   const noteSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteDirtyRef = useRef<boolean>(false);
@@ -301,7 +386,7 @@ export function ZenView() {
 
   const formattedClock = isCountup
     ? formatStopwatch(displayElapsedMs)
-    : formatTimeShort(displaySeconds);
+    : formatMMSS(displaySeconds);
 
   const totalPhaseSeconds = isCountup
     ? 0
@@ -315,26 +400,6 @@ export function ZenView() {
 
   const linkedTaskId = timerCfg.linkedTaskId ?? busLinkedTask?.id;
   const linkedTaskName = timerCfg.linkedTaskName ?? busLinkedTask?.name;
-
-  const phaseBadge = isCountup
-    ? {
-        label: 'Cronómetro',
-        classes: 'border-[#FFC20D]/40 bg-[#FFC20D]/15 text-[#FFC20D]',
-      }
-    : timerCfg.phase === 'break'
-      ? isLongBreak
-        ? {
-            label: 'Descanso largo',
-            classes: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
-          }
-        : {
-            label: 'Descanso corto',
-            classes: 'border-[#3B3B42] bg-[#242429] text-[#EDEDED]',
-          }
-      : {
-          label: 'Enfoque',
-          classes: 'border-[#FFC20D]/40 bg-[#FFC20D]/15 text-[#FFC20D]',
-        };
 
   const resolvePomoId = useCallback((): string | null => {
     const id = pomoWidgetId ?? getPrimaryPomodoroId();
@@ -371,13 +436,21 @@ export function ZenView() {
 
   const handleUnlinkTask = useCallback(() => {
     const id = resolvePomoId();
+    if (linkedTaskId) {
+      if (enteringTimerRef.current) clearTimeout(enteringTimerRef.current);
+      setEnteringTaskId(linkedTaskId);
+      enteringTimerRef.current = setTimeout(() => {
+        setEnteringTaskId(null);
+        enteringTimerRef.current = null;
+      }, 180);
+    }
     setBusLinkedTask(null);
     if (id) {
       unlinkPomodoroTask(id);
     } else {
       widgetBus.emit('task:deselect', {});
     }
-  }, [resolvePomoId]);
+  }, [resolvePomoId, linkedTaskId]);
 
   const handleToggleTask = useCallback(
     (todoId: string) => {
@@ -413,6 +486,12 @@ export function ZenView() {
     (item: TodoItem) => {
       const id = resolvePomoId();
       const mins = estimatedMinutesOf(item, 0);
+      if (linkingOutTimerRef.current) clearTimeout(linkingOutTimerRef.current);
+      setLinkingOutTaskId(item.id);
+      linkingOutTimerRef.current = setTimeout(() => {
+        setLinkingOutTaskId(null);
+        linkingOutTimerRef.current = null;
+      }, 180);
       widgetBus.emit('task:select', {
         taskId: item.id,
         taskName: item.text,
@@ -429,27 +508,44 @@ export function ZenView() {
     [todoTabs, selectedTabId],
   );
 
-  const pendingItems = useMemo(
-    () => (activeTab ? activeTab.items.filter((item) => !item.completed) : []),
+  const pendingItems = useMemo(() => {
+    if (!activeTab) return [];
+    const list = activeTab.items.filter((item) => !item.completed);
+    return [...list].sort((a, b) => ((b.urgency ?? 0) - (a.urgency ?? 0)));
+  }, [activeTab]);
+
+  const completedItems = useMemo(
+    () => (activeTab ? activeTab.items.filter((item) => item.completed) : []),
     [activeTab],
   );
+
+  const orderedPendingItems = useMemo(() => {
+    if (!linkedTaskId && !linkingOutTaskId) return pendingItems;
+    return pendingItems.filter(
+      (i) => i.id !== linkedTaskId || i.id === linkingOutTaskId,
+    );
+  }, [pendingItems, linkedTaskId, linkingOutTaskId]);
 
   const handleQuickAddTask = useCallback(async () => {
     const clean = quickTaskText.trim();
     if (!clean) return;
+    const urgencyPayload =
+      quickTaskUrgency > 0 ? { urgency: quickTaskUrgency as 1 | 2 | 3 } : {};
     setQuickTaskText('');
+    setQuickTaskUrgency(0);
 
     const targetTabId = activeTab ? { tabId: activeTab.id } : {};
     if (widgetBus.hasListeners('todo:quick-add')) {
       widgetBus.emit('todo:quick-add', {
         text: clean,
         ...targetTabId,
+        ...urgencyPayload,
       });
     } else {
-      await quickAddTodoFallback({ text: clean, ...targetTabId });
+      await quickAddTodoFallback({ text: clean, ...targetTabId, ...urgencyPayload });
       void loadInitialWidgets();
     }
-  }, [quickTaskText, activeTab, loadInitialWidgets]);
+  }, [quickTaskText, quickTaskUrgency, activeTab, loadInitialWidgets]);
 
   const flushPendingNoteSave = useCallback(async () => {
     if (noteSaveTimerRef.current) {
@@ -531,25 +627,33 @@ export function ZenView() {
     [selectedNoteFilename],
   );
 
-  const cycleDots = useMemo(() => {
-    const count = timerCfg.cycleCount % 4;
-    return Array.from({ length: 4 }, (_, i) => i < count);
-  }, [timerCfg.cycleCount]);
+  const isRunningWork = isRunning && (isCountup || timerCfg.phase !== 'break');
+  const isBreak = !isCountup && timerCfg.phase === 'break';
 
   return (
-    <div className="flex h-full w-full overflow-y-auto bg-[#111112] text-[#EDEDED] font-sans pl-6 pr-6 sm:pl-10 sm:pr-10">
-      <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col items-center justify-center gap-8 py-8 lg:flex-row lg:items-center lg:gap-12">
+    <div
+      ref={containerRef}
+      onMouseMove={handlePointerMove}
+      onMouseLeave={handlePointerLeave}
+      style={{ '--mx': '-999px', '--my': '-999px', '--glow-opacity': '0' } as CSSProperties}
+      className="h-full w-full bg-[#111112] text-[#EDEDED] pl-6 pr-8 py-6 flex flex-col overflow-y-auto select-none font-sans"
+    >
+      {/* Cuerpo Frameless de 2 Columnas */}
+      <div className="flex-1 pt-2 mx-auto w-full max-w-5xl grid grid-cols-1 lg:grid-cols-[1.05fr_1fr] gap-y-8 lg:gap-x-0 items-stretch">
         {/* Columna Izquierda: Temporizador Central de Enfoque */}
-        <section className="flex w-full max-w-md flex-1 flex-col items-center">
-          {/* Cabecera sutil de Modo Zen + selector de técnica */}
-          <div className="mb-5 flex items-center gap-2 text-xs text-[#A1A1AA] select-none">
-            <HugeiconsIcon icon={Yoga02Icon} size={15} strokeWidth={1.8} className="text-[#FFC20D]" />
-            <span className="font-semibold uppercase tracking-widest text-[11px]">
-              Modo Zen
-            </span>
+        <section className="relative flex flex-col items-center justify-center min-w-0 lg:pr-10 py-2">
+          <div className="mb-3 flex items-center gap-2 text-xs text-[#A1A1AA]">
+            <HugeiconsIcon
+              icon={Yoga02Icon}
+              size={15}
+              strokeWidth={1.8}
+              className={isRunningWork ? 'text-[#FFC20D]' : 'text-[#A1A1AA]'}
+            />
+            <span className="font-medium tracking-tight text-[#A1A1AA]">Modo Zen</span>
           </div>
 
-          <div className="mb-5 flex w-full max-w-xs items-center gap-1">
+          {/* Selector de técnica */}
+          <div className="mb-6 flex w-full max-w-xs items-center gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] p-1">
             {TECHNIQUE_KEYS.map((tech) => {
               const isActive = !linkedTaskId && timerCfg.technique === tech;
               return (
@@ -557,7 +661,7 @@ export function ZenView() {
                   key={tech}
                   type="button"
                   onClick={() => handleSelectTechnique(tech)}
-                  className={`min-w-0 flex-1 truncate rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`min-w-0 flex-1 truncate rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                     isActive
                       ? 'bg-white/[0.08] text-[#EDEDED] font-semibold'
                       : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
@@ -569,61 +673,57 @@ export function ZenView() {
             })}
           </div>
 
-          {/* Pill indicador de fase */}
-          <span
-            className={`mb-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium select-none ${phaseBadge.classes}`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isRunning ? 'animate-pulse bg-[#FFC20D]' : 'bg-current opacity-70'
-              }`}
+          {/* Dial radial de precisión */}
+          <div className="flex justify-center pb-1">
+            <PrecisionTimerDial
+              progressPct={isCountup ? 100 : progressPct}
+              stopwatchMode={isCountup}
+              timeText={formattedClock}
+              phase={timerCfg.phase}
+              state={timerCfg.state}
+              onToggle={handleTogglePlay}
+              onReset={handleResetTimer}
             />
-            {phaseBadge.label}
-          </span>
-
-          {/* Reloj grande limpio */}
-          <div className="my-2 select-none text-center">
-            <div className="font-mono text-6xl sm:text-7xl font-semibold tracking-tighter tabular-nums text-[#EDEDED]">
-              {formattedClock}
-            </div>
-            {!isCountup && (
-              <div className="mx-auto mt-4 flex w-56 flex-col items-center gap-2.5">
-                <div className="h-1 w-full overflow-hidden rounded-full bg-[#2E2E33]">
-                  <div
-                    className="h-full rounded-full bg-[#FFC20D] transition-[width] duration-700 ease-linear"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA]">
-                  <div className="flex items-center gap-1.5">
-                    {cycleDots.map((filled, idx) => (
-                      <span
-                        key={idx}
-                        className={`h-2 w-2 rounded-full transition-colors ${
-                          filled ? 'bg-[#FFC20D]' : 'bg-[#2E2E33]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <span className="tabular-nums">· {timerCfg.cycleCount} ciclos</span>
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Tarea vinculada en foco (flush sobre #111112) */}
+          {/* Acción secundaria: Saltar fase */}
+          <div className="mt-4 flex items-center justify-center">
+            <button
+              type="button"
+              onClick={handleSkipPhase}
+              title="Saltar fase"
+              aria-label="Saltar fase"
+              className="inline-flex items-center gap-1.5 rounded border border-white/[0.06] bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-[#EDEDED] cursor-pointer"
+            >
+              <span>Saltar fase</span>
+              <FiSkipForward size={12} />
+            </button>
+          </div>
+
+          {/* Chip de tarea vinculada en foco */}
           {linkedTaskId && linkedTaskName ? (
-            <div className="mt-4 flex w-full max-w-sm items-center gap-2 border-b border-white/[0.06] px-1 py-2">
-              <FiClock size={14} className="shrink-0 text-[#FFC20D]" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#EDEDED]">
+            <div
+              key={linkedTaskId}
+              className={`animate-task-chip-enter relative mt-6 flex w-full max-w-sm items-center gap-2.5 rounded-lg px-3 py-2 transition-colors ${
+                isRunningWork
+                  ? 'bg-[#FFC20D] border border-transparent text-[#111112] [filter:drop-shadow(0_0_4px_rgba(255,194,13,0.68))_drop-shadow(0_0_8px_rgba(255,194,13,0.34))]'
+                  : 'bg-[#EDEDED]/85 border border-transparent text-[#111112] [filter:drop-shadow(0_0_3px_rgba(237,237,237,0.45))_drop-shadow(0_0_7px_rgba(237,237,237,0.2))]'
+              }`}
+            >
+              {!isRunningWork && <span aria-hidden="true" className="hover-glow-border" />}
+              <span className="shrink-0 font-mono text-xs font-medium text-[#111112]">⏱</span>
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[#111112]">
                 {linkedTaskName}
+              </span>
+              <span className="shrink-0 text-[10px] font-semibold text-[#111112]/80">
+                {isRunningWork ? 'En curso' : isBreak ? 'Descanso' : 'En pausa'}
               </span>
               <button
                 type="button"
                 onClick={handleCompleteLinkedTask}
                 title="Marcar tarea como completada"
                 aria-label="Marcar tarea como completada"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#A1A1AA] transition-colors hover:bg-emerald-500/15 hover:text-emerald-400 cursor-pointer"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#111112]/75 transition-colors hover:bg-[#111112]/10 hover:text-[#111112] cursor-pointer"
               >
                 <FiCheck size={13} />
               </button>
@@ -632,73 +732,59 @@ export function ZenView() {
                 onClick={handleUnlinkTask}
                 title="Desvincular tarea"
                 aria-label="Desvincular tarea"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-[#EDEDED] cursor-pointer"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#111112]/75 transition-colors hover:bg-[#111112]/10 hover:text-[#111112] cursor-pointer"
               >
                 <FiX size={13} />
               </button>
             </div>
           ) : (
-            <p className="mt-4 text-xs text-[#A1A1AA]/80 select-none">
+            <p className="mt-6 text-[11px] text-[#71717A] select-none text-center">
               Haz clic en una tarea de la derecha para enfocarla en este sprint.
             </p>
           )}
 
-          {/* Controles principales de acción */}
-          <div className="mt-6 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={handleResetTimer}
-              title="Reiniciar"
-              aria-label="Reiniciar temporizador"
-              className="flex h-11 items-center gap-1.5 rounded-full bg-white/[0.04] px-4 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.08] hover:text-[#EDEDED] cursor-pointer"
-            >
-              <FiRotateCcw size={14} />
-              <span>Reiniciar</span>
-            </button>
+          {/* Divider vertical con glow entre columnas (desktop) */}
+          <div
+            aria-hidden="true"
+            className="hidden lg:block pointer-events-none absolute right-0 top-0 bottom-0 w-px bg-white/[0.05]"
+          >
+            <span
+              className="absolute inset-0 transition-opacity duration-300"
+              data-glow-divider=""
+              style={GLOW_DIVIDER_STYLE}
+            />
+          </div>
 
-            <button
-              type="button"
-              onClick={handleTogglePlay}
-              title={isRunning ? 'Pausar' : 'Iniciar'}
-              aria-label={isRunning ? 'Pausar temporizador' : 'Iniciar temporizador'}
-              className={`flex h-12 items-center gap-2 rounded-full bg-[#FFC20D] px-7 text-sm font-semibold text-[#111112] transition-all duration-100 hover:bg-[#E6AD05] active:scale-[0.96] cursor-pointer ${
-                isRunning ? 'shadow-[0_0_20px_rgba(255,194,13,0.2)]' : ''
-              }`}
-            >
-              {isRunning ? <FiPause size={17} /> : <FiPlay size={17} className="ml-0.5" />}
-              <span>{isRunning ? 'Pausar' : 'Iniciar'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSkipPhase}
-              title="Saltar fase"
-              aria-label="Saltar fase"
-              className="flex h-11 items-center gap-1.5 rounded-full bg-white/[0.04] px-4 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.08] hover:text-[#EDEDED] cursor-pointer"
-            >
-              <span>Saltar fase</span>
-              <FiSkipForward size={14} />
-            </button>
+          {/* Divider horizontal con glow entre secciones (móvil) */}
+          <div
+            aria-hidden="true"
+            className="lg:hidden relative mt-8 h-px w-full bg-white/[0.05] overflow-hidden"
+          >
+            <span
+              className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+              data-glow-divider=""
+              style={GLOW_DIVIDER_STYLE}
+            />
           </div>
         </section>
 
-        {/* Columna Derecha: Lista de Tareas / Notas de Enfoque (Único nivel de caja) */}
-        <aside className="flex w-full max-w-[400px] lg:w-[390px] shrink-0 flex-col rounded-xl border border-[#2E2E33] border-t-white/[0.09] bg-[#1A1A1D] shadow-[0_4px_20px_rgba(0,0,0,0.45)] overflow-hidden max-h-[540px] min-h-[380px]">
+        {/* Columna Derecha: Lista de Tareas / Notas (Frameless sobre #111112) */}
+        <aside className="flex flex-col min-w-0 lg:pl-10 py-2 min-h-[400px]">
           {/* Cabecera con toggle To-Do / Notas y selector */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.05] px-4 py-3 select-none">
+          <div className="flex shrink-0 items-center justify-between gap-2 pb-3 select-none">
             <div
               role="tablist"
               aria-label="Cambiar panel entre To-Do y Notas"
-              className="inline-flex shrink-0 items-center gap-1"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] p-0.5"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={panelMode === 'todo'}
                 onClick={() => setPanelMode('todo')}
-                className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                   panelMode === 'todo'
-                    ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                    ? 'bg-white/[0.08] text-[#EDEDED] font-semibold'
                     : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                 }`}
               >
@@ -713,9 +799,9 @@ export function ZenView() {
                   setPanelMode('notes');
                   if (notesList.length === 0) void loadNotesList();
                 }}
-                className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                   panelMode === 'notes'
-                    ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+                    ? 'bg-white/[0.08] text-[#EDEDED] font-semibold'
                     : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                 }`}
               >
@@ -725,47 +811,134 @@ export function ZenView() {
             </div>
 
             {panelMode === 'todo' ? (
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 items-center">
                 {todoTabs.length > 0 && (
-                  <select
-                    value={activeTab?.id ?? ''}
-                    onChange={(e) => setSelectedTabId(e.target.value)}
-                    aria-label="Seleccionar lista de tareas"
-                    className="max-w-[140px] truncate rounded-md bg-white/[0.04] hover:bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-[#EDEDED] [color-scheme:dark] outline-none transition-colors cursor-pointer"
-                  >
-                    {todoTabs.map((tab) => (
-                      <option key={tab.id} value={tab.id} className="bg-[#1A1A1D]">
-                        {tab.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div ref={todoTabMenuRef} className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setTodoTabMenuOpen((v) => !v)}
+                      aria-haspopup="listbox"
+                      aria-expanded={todoTabMenuOpen}
+                      aria-label="Seleccionar lista de tareas"
+                      className="inline-flex h-8 items-center gap-1.5 px-1 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
+                    >
+                      <span className="max-w-[120px] truncate">{activeTab?.name ?? 'Lista'}</span>
+                      <span className="font-mono text-sm text-[#71717A] tabular-nums">
+                        {pendingItems.length}
+                      </span>
+                      <FiChevronDown
+                        size={12}
+                        className={`shrink-0 transition-transform duration-150 ${
+                          todoTabMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {todoTabMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Listas de tareas"
+                        className="absolute right-0 top-full mt-1.5 w-48 rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.6)] z-[var(--z-menu)]"
+                      >
+                        {todoTabs.map((tab) => {
+                          const isSelected = tab.id === activeTab?.id;
+                          const tabPendingCount = tab.items.filter((i) => !i.completed).length;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                setSelectedTabId(tab.id);
+                                setTodoTabMenuOpen(false);
+                              }}
+                              className={`relative flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-white/[0.08] text-[#EDEDED] font-medium'
+                                  : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
+                              }`}
+                            >
+                              <span aria-hidden="true" className="hover-glow-border" />
+                              <span className="min-w-0 truncate">{tab.name}</span>
+                              <span className="flex shrink-0 items-center gap-1.5">
+                                <span className="font-mono text-[10px] text-[#71717A] tabular-nums">
+                                  {tabPendingCount}
+                                </span>
+                                {isSelected && <FiCheck size={12} className="shrink-0" />}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
-                <span className="shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#A1A1AA] tabular-nums">
-                  {pendingItems.length}
-                </span>
               </div>
             ) : (
               <div className="flex min-w-0 items-center gap-1.5">
                 {notesList.length > 0 && (
-                  <select
-                    value={selectedNoteFilename}
-                    onChange={(e) => void handleSelectNote(e.target.value)}
-                    aria-label="Seleccionar nota"
-                    className="max-w-[150px] truncate rounded-md bg-white/[0.04] hover:bg-white/[0.08] px-2 py-1 text-[11px] font-medium text-[#EDEDED] [color-scheme:dark] outline-none transition-colors cursor-pointer"
-                  >
-                    {notesList.map((note) => (
-                      <option key={note.filename} value={note.filename} className="bg-[#1A1A1D]">
-                        {note.filename.replace(/\.(md|txt)$/i, '')}
-                      </option>
-                    ))}
-                  </select>
+                  <div ref={noteMenuRef} className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setNoteMenuOpen((v) => !v)}
+                      aria-haspopup="listbox"
+                      aria-expanded={noteMenuOpen}
+                      aria-label="Seleccionar nota"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.04] hover:bg-white/[0.07] px-2.5 text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
+                    >
+                      <span className="max-w-[140px] truncate">
+                        {selectedNoteTitle || 'Seleccionar nota'}
+                      </span>
+                      <FiChevronDown
+                        size={12}
+                        className={`shrink-0 text-[#A1A1AA] transition-transform duration-150 ${
+                          noteMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {noteMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Notas disponibles"
+                        className="absolute right-0 top-full mt-1.5 max-h-60 w-52 overflow-y-auto rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.6)] z-[var(--z-menu)]"
+                      >
+                        {notesList.map((note) => {
+                          const isSelected = note.filename === selectedNoteFilename;
+                          const label = note.filename.replace(/\.(md|txt)$/i, '');
+                          return (
+                            <button
+                              key={note.filename}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                setNoteMenuOpen(false);
+                                void handleSelectNote(note.filename);
+                              }}
+                              className={`relative flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-white/[0.08] text-[#EDEDED] font-medium'
+                                  : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
+                              }`}
+                            >
+                              <span aria-hidden="true" className="hover-glow-border" />
+                              <span className="truncate">{label}</span>
+                              {isSelected && <FiCheck size={12} className="shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
                 <button
                   type="button"
                   onClick={() => void handleCreateZenNote()}
                   title="Nueva nota"
                   aria-label="Nueva nota"
-                  className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md bg-white/[0.04] text-[#FFC20D] transition-colors hover:bg-white/[0.08] cursor-pointer"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.04] text-[#A1A1AA] transition-colors hover:bg-white/[0.07] hover:text-[#EDEDED] cursor-pointer"
                 >
                   <FiPlus size={13} />
                 </button>
@@ -773,21 +946,109 @@ export function ZenView() {
             )}
           </div>
 
+          {/* Divider horizontal del panel derecho con glow radial */}
+          <div
+            aria-hidden="true"
+            className="relative mb-4 h-px w-full bg-white/[0.05] overflow-hidden shrink-0"
+          >
+            <span
+              className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+              data-glow-divider=""
+              style={GLOW_DIVIDER_STYLE}
+            />
+          </div>
+
           {panelMode === 'todo' ? (
             <>
-              {/* Lista de tareas pendientes (flotan sobre #1A1A1D) */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 divide-y divide-white/[0.03]">
-                {pendingItems.length === 0 ? (
-                  <div className="flex h-48 flex-col items-center justify-center gap-1.5 px-4 text-center text-xs text-[#A1A1AA]">
-                    <FiCheckSquare size={22} className="text-[#A1A1AA]/40 mb-1" />
-                    <p className="font-medium text-[#EDEDED]">Sin tareas pendientes en esta lista</p>
-                    <p className="text-[11px] text-[#A1A1AA]/80">
-                      Agrega una abajo o cambia de lista arriba.
+              {/* Input rápido frameless con línea base para agregar tarea */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleQuickAddTask();
+                }}
+                className="mb-3 flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-transparent px-1 py-2 focus-within:border-white/[0.28] focus-within:bg-white/[0.015] transition-colors"
+              >
+                <FiPlus size={14} className="text-[#71717A] shrink-0" />
+                <input
+                  type="text"
+                  value={quickTaskText}
+                  onChange={(e) => setQuickTaskText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && quickTaskText) {
+                      e.preventDefault();
+                      setQuickTaskText('');
+                    }
+                  }}
+                  placeholder={`Añadir a ${activeTab?.name ?? 'lista'}...`}
+                  aria-label={`Añadir a ${activeTab?.name ?? 'lista'}`}
+                  className="w-full bg-transparent text-xs text-[#EDEDED] placeholder-[#71717A] outline-none select-text"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQuickTaskUrgency((u) => ((u + 1) % 4) as 0 | 1 | 2 | 3)
+                  }
+                  title={
+                    quickTaskUrgency === 0
+                      ? 'Urgencia: ninguna (clic para cambiar)'
+                      : quickTaskUrgency === 1
+                        ? 'Urgencia: baja (clic para cambiar)'
+                        : quickTaskUrgency === 2
+                          ? 'Urgencia: media (clic para cambiar)'
+                          : 'Urgencia: alta (clic para cambiar)'
+                  }
+                  aria-label={
+                    quickTaskUrgency === 0
+                      ? 'Urgencia: ninguna'
+                      : quickTaskUrgency === 1
+                        ? 'Urgencia: baja'
+                        : quickTaskUrgency === 2
+                          ? 'Urgencia: media'
+                          : 'Urgencia: alta'
+                  }
+                  className="flex h-6 min-w-[26px] shrink-0 items-center justify-center px-1.5 rounded text-[#71717A] hover:bg-white/[0.05] transition-colors cursor-pointer"
+                >
+                  <span className="font-mono text-[13px] font-medium leading-none tracking-tight tabular-nums">
+                    {quickTaskUrgency === 0 && <span className="text-[#71717A]">--</span>}
+                    {quickTaskUrgency === 1 && <span className="text-[#D4D4D8]">!</span>}
+                    {quickTaskUrgency === 2 && <span className="text-p2/60">!!</span>}
+                    {quickTaskUrgency === 3 && <span className="text-p2">!!!</span>}
+                  </span>
+                </button>
+                {quickTaskText.trim() && (
+                  <button
+                    type="submit"
+                    title="Añadir tarea (Enter)"
+                    aria-label="Añadir tarea"
+                    className="flex h-5 shrink-0 items-center justify-center rounded border border-white/[0.08] bg-white/[0.06] px-1.5 font-mono text-[10px] leading-none text-[#A1A1AA] transition-colors hover:bg-white/[0.12] hover:text-[#EDEDED] cursor-pointer"
+                  >
+                    ↵
+                  </button>
+                )}
+              </form>
+
+              {/* Flujo de tareas flotantes sobre #111112 */}
+              <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1 pr-0.5">
+                {orderedPendingItems.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-10 px-4 text-center text-xs text-[#71717A]">
+                    <FiCheckSquare size={20} className="text-[#71717A]/50 mb-1" />
+                    <p className="font-medium text-[#A1A1AA]">
+                      {completedItems.length > 0
+                        ? 'Todo listo en esta lista'
+                        : 'Sin tareas pendientes en esta lista'}
+                    </p>
+                    <p className="text-[11px] text-[#71717A]">
+                      Añade una arriba o cambia de lista.
                     </p>
                   </div>
                 ) : (
-                  pendingItems.map((item) => {
-                    const isFocused = linkedTaskId === item.id;
+                  orderedPendingItems.map((item) => {
+                    const isExiting = linkingOutTaskId === item.id;
+                    const isEntering = enteringTaskId === item.id;
+                    const isFocused = linkedTaskId === item.id && !isExiting;
+                    const isRunningFocus =
+                      isFocused && timerCfg.state === 'running' && timerCfg.phase !== 'break';
+                    const isPausedFocus = isFocused && !isRunningFocus;
                     const estLabel =
                       item.estimatedTime != null && item.estimatedTime > 0
                         ? `${item.estimatedTime}${item.estimatedTimeUnit ?? 'min'}`
@@ -795,21 +1056,43 @@ export function ZenView() {
                     return (
                       <div
                         key={item.id}
-                        className={`group flex items-center gap-2.5 rounded-md px-2.5 py-2.5 transition-colors ${
-                          isFocused
-                            ? 'bg-[#FFC20D]/10'
-                            : 'hover:bg-white/[0.03]'
+                        className={`relative group flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 transition-colors ${
+                          isExiting
+                            ? 'animate-task-link-exit '
+                            : isEntering
+                              ? 'animate-task-link-enter '
+                              : ''
+                        }${
+                          isRunningFocus
+                            ? 'bg-[#FFC20D] border border-transparent text-[#111112] [filter:drop-shadow(0_0_4px_rgba(255,194,13,0.68))_drop-shadow(0_0_8px_rgba(255,194,13,0.34))]'
+                            : isPausedFocus
+                              ? 'bg-[#EDEDED]/85 border border-transparent text-[#111112] [filter:drop-shadow(0_0_3px_rgba(237,237,237,0.45))_drop-shadow(0_0_7px_rgba(237,237,237,0.2))]'
+                              : `border border-transparent ${
+                                  item.urgency === 1
+                                    ? 'bg-[#D4D4D8]/[0.04] hover:bg-[#D4D4D8]/[0.09]'
+                                    : item.urgency === 2
+                                      ? 'bg-p2/[0.05] hover:bg-p2/[0.10]'
+                                      : item.urgency === 3
+                                        ? 'bg-p2/[0.10] hover:bg-p2/[0.18]'
+                                        : 'bg-transparent hover:bg-white/[0.035]'
+                                }`
                         }`}
                       >
+                        {!isRunningFocus && (
+                          <span aria-hidden="true" className="hover-glow-border" />
+                        )}
                         <button
                           type="button"
                           onClick={() => handleToggleTask(item.id)}
-                          aria-label={`Completar tarea ${item.text}`}
+                          aria-label={`Marcar "${item.text}"`}
+                          aria-pressed={item.completed}
                           title="Marcar como completada"
-                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-[#3B3B42] bg-transparent text-transparent transition-all duration-75 active:scale-90 hover:border-[#FFC20D] cursor-pointer"
-                        >
-                          <FiCheck size={10} />
-                        </button>
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border bg-transparent active:scale-90 transition-all duration-75 cursor-pointer ${
+                            isFocused
+                              ? 'border-[#111112]/40 hover:border-[#111112]'
+                              : 'border-[#3F3F46] hover:border-[#A1A1AA]'
+                          }`}
+                        />
 
                         <button
                           type="button"
@@ -818,74 +1101,125 @@ export function ZenView() {
                           title="Vincular al temporizador Zen"
                         >
                           <span
-                            className={`min-w-0 flex-1 truncate text-xs font-medium ${
-                              isFocused ? 'text-[#FFC20D]' : 'text-[#EDEDED]'
+                            className={`min-w-0 flex-1 truncate text-xs transition-all duration-200 ${
+                              isFocused ? 'font-semibold text-[#111112]' : 'text-[#D4D4D8]'
                             }`}
                           >
                             {item.text}
                           </span>
                           {estLabel && (
-                            <span className="shrink-0 font-mono text-[10px] text-[#A1A1AA]/80">
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                                isFocused
+                                  ? 'bg-[#111112]/12 text-[#111112] font-semibold'
+                                  : 'text-[#71717A]'
+                              }`}
+                            >
                               {estLabel}
                             </span>
                           )}
+                          {isFocused && (
+                            <span className="shrink-0 text-[10px] font-semibold text-[#111112]">
+                              {isRunningFocus
+                                ? 'En curso'
+                                : timerCfg.phase === 'break'
+                                  ? 'Descanso'
+                                  : 'En pausa'}
+                            </span>
+                          )}
                           <span
-                            className={`shrink-0 transition-opacity ${
+                            className={`flex h-5 shrink-0 items-center justify-center font-mono text-xs font-medium leading-none tracking-tight tabular-nums transition-all ${
                               isFocused
-                                ? 'text-[#FFC20D]'
-                                : 'text-[#A1A1AA] opacity-0 group-hover:opacity-100'
+                                ? 'text-[#111112]/80 opacity-100'
+                                : item.urgency && item.urgency > 0
+                                  ? `${
+                                      item.urgency === 1
+                                        ? 'text-[#D4D4D8]'
+                                        : item.urgency === 2
+                                          ? 'text-p2/60'
+                                          : 'text-p2'
+                                    } opacity-100`
+                                  : 'text-[#71717A] opacity-0 group-hover:opacity-100'
                             }`}
                           >
-                            <FiClock size={12} />
+                            {item.urgency === 1 ? '!' : item.urgency === 2 ? '!!' : item.urgency === 3 ? '!!!' : '--'}
                           </span>
                         </button>
                       </div>
                     );
                   })
                 )}
-              </div>
 
-              {/* Input rápido flush para agregar tarea sin salir de Modo Zen */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleQuickAddTask();
-                }}
-                className="flex shrink-0 items-center gap-2 border-t border-white/[0.05] px-4 py-2.5"
-              >
-                <input
-                  type="text"
-                  value={quickTaskText}
-                  onChange={(e) => setQuickTaskText(e.target.value)}
-                  placeholder="Añadir tarea rápida..."
-                  aria-label="Añadir tarea rápida"
-                  className="min-w-0 flex-1 bg-transparent px-1 text-xs text-[#EDEDED] placeholder-[#A1A1AA]/50 outline-none select-text"
-                />
-                <button
-                  type="submit"
-                  disabled={!quickTaskText.trim()}
-                  title="Añadir tarea"
-                  aria-label="Añadir tarea"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.04] text-[#FFC20D] transition-colors hover:bg-white/[0.08] disabled:opacity-35 cursor-pointer"
-                >
-                  <FiPlus size={14} />
-                </button>
-              </form>
+                {/* Acordeón discreto de tareas completadas */}
+                {completedItems.length > 0 && (
+                  <div className="relative mt-2 pt-2">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-white/[0.04]"
+                    >
+                      <span
+                        data-glow-divider=""
+                        className="absolute inset-0 transition-opacity duration-300"
+                        style={GLOW_DIVIDER_STYLE}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowCompletedTodos((v) => !v)}
+                      aria-expanded={showCompletedTodos}
+                      className="inline-flex items-center gap-1.5 px-1.5 py-1 text-[11px] font-medium text-[#71717A] hover:text-[#A1A1AA] transition-colors cursor-pointer"
+                    >
+                      {showCompletedTodos ? (
+                        <FiChevronDown size={12} />
+                      ) : (
+                        <FiChevronRight size={12} />
+                      )}
+                      <span>Completadas ({completedItems.length})</span>
+                    </button>
+
+                    {showCompletedTodos && (
+                      <div className="mt-1 flex flex-col gap-0.5">
+                        {completedItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="relative group flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/[0.03] transition-colors"
+                          >
+                            <span aria-hidden="true" className="hover-glow-border" />
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTask(item.id)}
+                              aria-label={`Desmarcar "${item.text}"`}
+                              aria-pressed={true}
+                              className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-transparent bg-white/[0.15] text-[#EDEDED] active:scale-90 transition-all duration-75 cursor-pointer"
+                            >
+                              <FiCheck size={11} strokeWidth={3} />
+                            </button>
+
+                            <span className="min-w-0 flex-1 truncate text-xs line-through text-[#71717A] transition-all duration-200">
+                              {item.text}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <>
               {noteLoading && !noteContent ? (
                 <div className="flex flex-1 items-center justify-center p-6">
-                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#FFC20D]/20 border-t-[#FFC20D]" />
+                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/[0.12] border-t-[#EDEDED]" />
                 </div>
               ) : notesList.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-[#A1A1AA]">
-                  <FiFileText size={22} className="text-[#A1A1AA]/40" />
-                  <p className="font-medium text-[#EDEDED]">Sin notas todavía</p>
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-xs text-[#71717A]">
+                  <FiFileText size={20} className="text-[#71717A]/50" />
+                  <p className="font-medium text-[#A1A1AA]">Sin notas todavía</p>
                   <button
                     type="button"
                     onClick={() => void handleCreateZenNote()}
-                    className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-[#FFC20D]/15 px-3 py-1.5 text-[11px] font-medium text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
+                    className="mt-1 inline-flex items-center gap-1.5 rounded border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-[#EDEDED] hover:bg-white/[0.08] transition-colors cursor-pointer"
                   >
                     <FiPlus size={12} />
                     <span>Crear nota</span>
@@ -893,7 +1227,7 @@ export function ZenView() {
                 </div>
               ) : (
                 <>
-                  <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 select-text">
+                  <div className="flex-1 min-h-0 overflow-y-auto border-l-2 border-[#2E2E33] focus-within:border-[#FFC20D] pl-3.5 pr-1 py-1 transition-colors select-text">
                     <RichMarkdownEditor
                       noteKey={selectedNoteFilename}
                       content={noteContent}
@@ -901,11 +1235,21 @@ export function ZenView() {
                       onChange={handleNoteContentChange}
                     />
                   </div>
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.05] px-4 py-2 text-[11px] text-[#A1A1AA]">
-                    <span className="truncate font-medium text-[#EDEDED]/80">
+                  <div className="relative mt-3 pt-2.5 flex shrink-0 items-center justify-between gap-2 text-[11px] text-[#71717A]">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-white/[0.05] overflow-hidden"
+                    >
+                      <span
+                        data-glow-divider=""
+                        className="absolute inset-0 transition-opacity duration-300"
+                        style={GLOW_DIVIDER_STYLE}
+                      />
+                    </div>
+                    <span className="truncate font-mono text-[11px] text-[#A1A1AA]">
                       {selectedNoteTitle}
                     </span>
-                    <span className="shrink-0 text-[10px]">
+                    <span className="shrink-0 text-[10px] text-[#71717A]">
                       {noteSaveStatus === 'saving'
                         ? 'Guardando...'
                         : noteSaveStatus === 'saved'

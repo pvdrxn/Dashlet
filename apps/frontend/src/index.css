@@ -913,3 +913,98 @@ body {
   border-top: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
 }
+
+@keyframes dial-breathing {
+  0%,
+  100% {
+    opacity: 0.38;
+    filter: drop-shadow(0 0 2px rgba(255, 194, 13, 0.15));
+  }
+  50% {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 8px rgba(255, 194, 13, 0.45));
+  }
+}
+
+.animate-dial-breathing {
+  animation: dial-breathing 3.2s ease-in-out infinite;
+}
+
+@keyframes task-link-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    max-height: 48px;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    border-width: 0;
+  }
+}
+
+.animate-task-link-exit {
+  overflow: hidden;
+  pointer-events: none;
+  animation: task-link-exit 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes task-chip-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-task-chip-enter {
+  animation: task-chip-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes task-link-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    max-height: 48px;
+  }
+}
+
+.animate-task-link-enter {
+  overflow: hidden;
+  animation: task-link-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hover-glow-border {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: var(--glow-opacity, 0);
+  transition: opacity 250ms ease;
+  background-image: radial-gradient(
+    120px circle at var(--mx, -999px) var(--my, -999px),
+    rgba(237, 237, 237, 0.24),
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}

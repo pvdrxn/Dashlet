@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, type CSSProperties } from 'react';
 import {
   FiGrid,
   FiCalendar,
@@ -17,6 +17,16 @@ function ZenIcon({ size = 19 }: { size?: number }) {
   return <HugeiconsIcon icon={Yoga02Icon} size={size} strokeWidth={1.8} />;
 }
 
+const GLOW_RING_STYLE: CSSProperties = {
+  opacity: 'var(--glow-opacity, 0)',
+  padding: '1px',
+  backgroundImage:
+    'radial-gradient(160px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 194, 13, 0.85), transparent 70%)',
+  WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+  WebkitMaskComposite: 'xor',
+  maskComposite: 'exclude',
+};
+
 export interface FloatingSidebarProps {
   activeViewId: ViewId;
   onSelectView: (id: ViewId) => void;
@@ -33,6 +43,53 @@ export const FloatingSidebar = memo(function FloatingSidebar({
   trashOpen = false,
 }: FloatingSidebarProps) {
   const { t } = useTranslation();
+  const asideRef = useRef<HTMLElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const updateGlow = (x: number, y: number) => {
+      const aside = asideRef.current;
+      if (!aside) return;
+      const asideRect = aside.getBoundingClientRect();
+      if (x > asideRect.right + 180) {
+        aside.style.setProperty('--glow-opacity', '0');
+        return;
+      }
+      aside.style.setProperty('--glow-opacity', '1');
+      const rings = aside.querySelectorAll<HTMLElement>('[data-glow-ring]');
+      for (const el of rings) {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty('--mx', `${x - rect.left}px`);
+        el.style.setProperty('--my', `${y - rect.top}px`);
+      }
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      const x = e.clientX;
+      const y = e.clientY;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        updateGlow(x, y);
+      });
+    };
+
+    const onMouseLeave = () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      asideRef.current?.style.setProperty('--glow-opacity', '0');
+    };
+
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    document.addEventListener('mouseleave', onMouseLeave);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseleave', onMouseLeave);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   const isDashboardActive =
     (activeViewId === 'dashboard' || activeViewId === 'widgets') && !trashOpen;
@@ -83,25 +140,33 @@ export const FloatingSidebar = memo(function FloatingSidebar({
 
   return (
     <aside
+      ref={asideRef}
+      style={{ '--glow-opacity': '0' } as CSSProperties}
       aria-label={t('sidebar.title', 'Navegación principal')}
-      className="fixed left-6 top-6 z-40 flex w-16 flex-col items-center gap-3 rounded-full border border-[#2E2E33] border-t-white/10 bg-[#1A1A1D]/85 backdrop-blur-md py-4 px-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.65),0_2px_8px_rgba(0,0,0,0.4)] select-none app-region-no-drag"
+      className="fixed left-6 top-6 bottom-6 z-40 flex w-16 h-[calc(100vh-48px)] flex-col items-center justify-between rounded-full border border-[#2E2E33] border-t-white/10 bg-[#1A1A1D]/80 backdrop-blur-md py-4 px-2.5 shadow-[0_16px_36px_rgba(0,0,0,0.6)] select-none app-region-no-drag"
     >
-      {/* Top: Circular Logo Badge */}
-      <button
-        type="button"
-        onClick={() => onSelectView('dashboard')}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFC20D] text-[#111112] font-bold text-lg leading-none shadow-[0_0_16px_rgba(255,194,13,0.35)] hover:bg-[#E6AD05] transition-all duration-200 cursor-pointer"
-        title="Dashlet"
-        aria-label="Dashlet"
-      >
-        D
-      </button>
+      <span
+        aria-hidden="true"
+        data-glow-ring=""
+        className="pointer-events-none absolute -inset-px rounded-full transition-opacity duration-300"
+        style={GLOW_RING_STYLE}
+      />
+      {/* Superior: Logo circular D + divisor inferior */}
+      <div className="flex shrink-0 flex-col items-center gap-3 w-full">
+        <button
+          type="button"
+          onClick={() => onSelectView('dashboard')}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FFC20D] text-[#111112] font-bold text-lg leading-none shadow-[0_0_16px_rgba(255,194,13,0.35)] hover:bg-[#E6AD05] active:scale-95 transition-all duration-150 cursor-pointer"
+          title="Dashlet"
+          aria-label="Dashlet"
+        >
+          D
+        </button>
+        <div className="w-6 h-px bg-white/[0.08] shrink-0" aria-hidden="true" />
+      </div>
 
-      {/* Top Divider */}
-      <div className="w-6 h-px bg-white/[0.06] shrink-0" aria-hidden="true" />
-
-      {/* Main Views Stack */}
-      <nav className="flex flex-col items-center gap-2 w-full shrink-0">
+      {/* Centro: Iconos de vistas perfectamente centrados verticalmente */}
+      <nav className="flex flex-1 flex-col items-center justify-center gap-3 w-full">
         {views.map((item) => {
           const Icon = item.icon;
           return (
@@ -109,7 +174,7 @@ export const FloatingSidebar = memo(function FloatingSidebar({
               key={item.id}
               type="button"
               onClick={() => onSelectView(item.id)}
-              className={`flex h-11 w-11 items-center justify-center rounded-full active:scale-95 transition-all duration-150 cursor-pointer ${
+              className={`relative flex h-11 w-11 items-center justify-center rounded-full active:scale-95 transition-all duration-150 cursor-pointer ${
                 item.isActive
                   ? 'bg-[#FFC20D] text-[#111112] shadow-[0_0_16px_rgba(255,194,13,0.35)]'
                   : 'text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-white/[0.06]'
@@ -117,22 +182,28 @@ export const FloatingSidebar = memo(function FloatingSidebar({
               title={item.label}
               aria-label={item.label}
             >
+              {!item.isActive && (
+                <span
+                  aria-hidden="true"
+                  data-glow-ring=""
+                  className="pointer-events-none absolute inset-0 rounded-full transition-opacity duration-300"
+                  style={GLOW_RING_STYLE}
+                />
+              )}
               <Icon size={19} />
             </button>
           );
         })}
       </nav>
 
-      {/* Bottom Divider */}
-      <div className="w-6 h-px bg-white/[0.06] shrink-0" aria-hidden="true" />
-
-      {/* Bottom Utilities Stack */}
-      <div className="flex flex-col items-center gap-2 w-full shrink-0">
+      {/* Inferior: Divisor tenue + Papelera y Ajustes */}
+      <div className="flex shrink-0 flex-col items-center gap-2 w-full mb-1">
+        <div className="w-6 h-px bg-white/[0.08] mb-1 shrink-0" aria-hidden="true" />
         {/* Trash */}
         <button
           type="button"
           onClick={onOpenTrash}
-          className={`flex h-11 w-11 items-center justify-center rounded-full active:scale-95 transition-all duration-150 cursor-pointer ${
+          className={`relative flex h-11 w-11 items-center justify-center rounded-full active:scale-95 transition-all duration-150 cursor-pointer ${
             trashOpen
               ? 'bg-[#FFC20D] text-[#111112] shadow-[0_0_16px_rgba(255,194,13,0.35)]'
               : 'text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-white/[0.06]'
@@ -140,6 +211,14 @@ export const FloatingSidebar = memo(function FloatingSidebar({
           title={t('trash.title', 'Papelera')}
           aria-label={t('trash.title', 'Papelera')}
         >
+          {!trashOpen && (
+            <span
+              aria-hidden="true"
+              data-glow-ring=""
+              className="pointer-events-none absolute inset-0 rounded-full transition-opacity duration-300"
+              style={GLOW_RING_STYLE}
+            />
+          )}
           <FiTrash2 size={18} />
         </button>
 
@@ -147,10 +226,16 @@ export const FloatingSidebar = memo(function FloatingSidebar({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="flex h-11 w-11 items-center justify-center rounded-full text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-white/[0.06] active:scale-95 transition-all duration-150 cursor-pointer"
+          className="relative flex h-11 w-11 items-center justify-center rounded-full text-[#A1A1AA] hover:text-[#EDEDED] hover:bg-white/[0.06] active:scale-95 transition-all duration-150 cursor-pointer"
           title={t('settings.title', 'Ajustes')}
           aria-label={t('settings.title', 'Ajustes')}
         >
+          <span
+            aria-hidden="true"
+            data-glow-ring=""
+            className="pointer-events-none absolute inset-0 rounded-full transition-opacity duration-300"
+            style={GLOW_RING_STYLE}
+          />
           <FiSettings size={18} />
         </button>
       </div>

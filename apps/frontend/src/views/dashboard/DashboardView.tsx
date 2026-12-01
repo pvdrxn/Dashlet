@@ -1,11 +1,14 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   FiArrowUpRight,
@@ -13,12 +16,12 @@ import {
   FiCalendar,
   FiCheck,
   FiCheckCircle,
+  FiChevronDown,
+  FiChevronRight,
   FiClock,
-  FiLink,
-  FiPause,
+  FiLink2,
   FiPlay,
   FiPlus,
-  FiRotateCcw,
   FiTrash2,
   FiX,
 } from 'react-icons/fi';
@@ -36,7 +39,7 @@ import * as notesApi from '../../api/notes';
 import * as statsApi from '../../api/stats';
 import * as tagsApi from '../../api/tags';
 import * as widgetsApi from '../../api/widgets';
-import { dateKey, formatHour, nextHalfHourMin, parseTimeToMin } from '../calendar/date-utils';
+import { formatHour, nextHalfHourMin, parseTimeToMin } from '../calendar/date-utils';
 import { openCalendarView } from '../../widgets/calendar/CalendarWidget';
 import {
   type HabitItem,
@@ -48,6 +51,7 @@ import {
   syncCompletedDatesForDate,
 } from '../../widgets/habit-tracker/habit-streak-utils';
 import { getLiveConfig, subscribeLiveConfig } from '../../widgets/live-config';
+import { PrecisionTimerDial } from '../../components/PrecisionTimerDial';
 import { formatStopwatch, normalizeConfig } from '../../widgets/pomodoro/shared';
 import {
   getPrimaryPomodoroId,
@@ -66,6 +70,7 @@ import {
 } from '../../widgets/todo-list/todo-utils';
 import type { WidgetData } from '../../widgets/types';
 import { widgetBus } from '../../widgets/widget-bus';
+import { useTodayKey } from '../../hooks/useTodayKey';
 
 export interface DashboardViewProps {
   onOpenCalendar?: () => void;
@@ -184,20 +189,122 @@ function DimColon({ text }: { text: string }) {
   );
 }
 
+const FOCUS_TODAY_STORAGE_KEY = 'dashlet-focus-today';
+
+function readStoredFocusMinutes(dateStr: string): number {
+  try {
+    const raw = localStorage.getItem(FOCUS_TODAY_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { date?: unknown; minutes?: unknown };
+    if (
+      parsed?.date === dateStr &&
+      typeof parsed.minutes === 'number' &&
+      Number.isFinite(parsed.minutes) &&
+      parsed.minutes >= 0
+    ) {
+      return Math.floor(parsed.minutes);
+    }
+  } catch {
+    // Ignorar almacenamiento corrupto
+  }
+  return 0;
+}
+
+function writeStoredFocusMinutes(dateStr: string, minutes: number): void {
+  try {
+    localStorage.setItem(
+      FOCUS_TODAY_STORAGE_KEY,
+      JSON.stringify({ date: dateStr, minutes: Math.max(0, Math.floor(minutes)) }),
+    );
+  } catch {
+    // Ignorar límites de almacenamiento
+  }
+}
+
+const GLOW_DIVIDER_STYLE: CSSProperties = {
+  opacity: 'var(--glow-opacity, 0)',
+  backgroundImage:
+    'radial-gradient(180px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 194, 13, 0.85), transparent 70%)',
+  filter: 'drop-shadow(0 0 3px rgba(255, 194, 13, 0.45))',
+};
+
 export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const handlePointerMove = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    const x = e.clientX;
+    const y = e.clientY;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const root = containerRef.current;
+      if (!root) return;
+      root.style.setProperty('--glow-opacity', '1');
+      const targets = root.querySelectorAll<HTMLElement>('[data-glow-divider], .hover-glow-border');
+      for (const el of targets) {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty('--mx', `${x - rect.left}px`);
+        el.style.setProperty('--my', `${y - rect.top}px`);
+      }
+    });
+  }, []);
+
+  const handlePointerLeave = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const el = containerRef.current;
+    if (el) el.style.setProperty('--glow-opacity', '0');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+  const todayStr = useTodayKey();
+  const today = useMemo(() => new Date(`${todayStr}T00:00:00`), [todayStr]);
+  const naturalDateLabel = useMemo(() => formatNaturalSpanishDate(today), [today]);
+
   const [widgetsMap, setWidgetsMap] = useState<Record<string, WidgetData>>({});
   const [loadingWidgets, setLoadingWidgets] = useState(true);
 
   const [todayEvents, setTodayEvents] = useState<CalendarEventDto[]>([]);
   const [tags, setTags] = useState<TagDto[]>([]);
-  const [focusMinutesToday, setFocusMinutesToday] = useState(0);
+  const [focusMinutesToday, setFocusMinutesToday] = useState(() =>
+    readStoredFocusMinutes(todayStr),
+  );
   const [nowMin, setNowMin] = useState(() => {
     const n = new Date();
     return n.getHours() * 60 + n.getMinutes();
   });
 
-  // Quick add task
+  // Quick add task & todo UI state
   const [quickTaskText, setQuickTaskText] = useState('');
+  const [quickTaskUrgency, setQuickTaskUrgency] = useState<0 | 1 | 2 | 3>(0);
+  const [todoTabMenuOpen, setTodoTabMenuOpen] = useState(false);
+  const [showCompletedTodos, setShowCompletedTodos] = useState(false);
+  const todoTabMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!todoTabMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (!todoTabMenuRef.current?.contains(e.target as Node)) {
+        setTodoTabMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTodoTabMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [todoTabMenuOpen]);
 
   // Quick event modal
   const [eventModalOpen, setEventModalOpen] = useState(false);
@@ -216,16 +323,24 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
   const noteDirtyRef = useRef(false);
   const noteDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dailyNoteFilenameRef = useRef<string | null>(null);
+  const dailyNoteTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const autoResizeNote = useCallback(() => {
+    const el = dailyNoteTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+
+  useEffect(() => {
+    autoResizeNote();
+  }, [dailyNoteContent, autoResizeNote]);
 
   const updateTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const habitWidgetIdRef = useRef<string | null>(null);
   const todoWidgetRef = useRef<WidgetData | undefined>(undefined);
   const widgetsMapRef = useRef<Record<string, WidgetData>>({});
-  const lastTickMinuteRef = useRef<number>(0);
-
-  const today = useMemo(() => new Date(), []);
-  const todayStr = useMemo(() => dateKey(today), [today]);
-  const naturalDateLabel = useMemo(() => formatNaturalSpanishDate(today), [today]);
+  const lastTickMinuteRef = useRef<number | null>(null);
 
   useEffect(() => {
     widgetsMapRef.current = widgetsMap;
@@ -348,7 +463,13 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
     try {
       const stats = await statsApi.fetchStatsOverview(todayStr, todayStr);
       const todayEntry = stats.dailyFocus.find((d) => d.date === todayStr);
-      setFocusMinutesToday(todayEntry?.minutes ?? stats.summary.totalFocusMinutes ?? 0);
+      const backendMins = todayEntry?.minutes ?? stats.summary.totalFocusMinutes ?? 0;
+      setFocusMinutesToday((prev) => {
+        const stored = readStoredFocusMinutes(todayStr);
+        const next = Math.max(prev, stored, backendMins);
+        writeStoredFocusMinutes(todayStr, next);
+        return next;
+      });
     } catch {
       // Silencioso
     }
@@ -407,16 +528,37 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
     };
   }, [loadAgendaAndTags]);
 
+  // Resetear al cambiar de día (medianoche)
+  useEffect(() => {
+    lastTickMinuteRef.current = null;
+    const stored = readStoredFocusMinutes(todayStr);
+    setFocusMinutesToday(stored);
+  }, [todayStr]);
+
   // Actualizar minutos de foco en vivo con ticks y bloques completados
   useEffect(() => {
     const offTick = widgetBus.on('timer:tick', ({ elapsed }) => {
       const currentBucket = Math.floor(elapsed / 60);
-      if (currentBucket > lastTickMinuteRef.current && elapsed > 0) {
-        lastTickMinuteRef.current = currentBucket;
-        setFocusMinutesToday((prev) => prev + 1);
-      } else if (elapsed === 0) {
+      if (elapsed === 0) {
         lastTickMinuteRef.current = 0;
+        return;
       }
+      if (lastTickMinuteRef.current === null || currentBucket < lastTickMinuteRef.current) {
+        lastTickMinuteRef.current = currentBucket;
+        return;
+      }
+      if (currentBucket > lastTickMinuteRef.current) {
+        const delta = currentBucket - lastTickMinuteRef.current;
+        lastTickMinuteRef.current = currentBucket;
+        setFocusMinutesToday((prev) => {
+          const next = prev + delta;
+          writeStoredFocusMinutes(todayStr, next);
+          return next;
+        });
+      }
+    });
+    const offReset = widgetBus.on('timer:reset', () => {
+      lastTickMinuteRef.current = 0;
     });
     const offComplete = widgetBus.on('timer:complete', () => {
       lastTickMinuteRef.current = 0;
@@ -424,9 +566,10 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
     });
     return () => {
       offTick();
+      offReset();
       offComplete();
     };
-  }, [loadTodayFocus]);
+  }, [todayStr, loadTodayFocus]);
 
   // Registrar el temporizador Pomodoro en el motor central de reloj
   const pomodoroWidget = widgetsMap['pomodoro'];
@@ -459,6 +602,11 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
     () => normalizeConfig(livePomoRaw ?? pomodoroWidget?.config ?? {}),
     [livePomoRaw, pomodoroWidget?.config],
   );
+  const [activeLinkedTaskId, setActiveLinkedTaskId] = useState<string | undefined>(undefined);
+  const linkedTaskId = (timerCfg as unknown as Record<string, unknown>)?.linkedTaskId as
+    | string
+    | undefined;
+  const currentFocusedTaskId = linkedTaskId ?? activeLinkedTaskId;
 
   // Escuchar toggle global desde CommandPalette
   useEffect(() => {
@@ -469,9 +617,10 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
     return () => off();
   }, [pomodoroWidgetId]);
 
-  // Escuchar task:select desde otros módulos
+  // Escuchar task:select, task:deselect y task:deleted desde otros módulos
   useEffect(() => {
-    const off = widgetBus.on('task:select', (data) => {
+    const offSelect = widgetBus.on('task:select', (data) => {
+      setActiveLinkedTaskId(data.taskId);
       const targetId = data.targetWidgetId ?? pomodoroWidgetId ?? getPrimaryPomodoroId();
       if (!targetId) return;
       startFocusSession(targetId, {
@@ -480,7 +629,17 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
         workMinutes: data.estimatedMinutes,
       });
     });
-    return () => off();
+    const offDeselect = widgetBus.on('task:deselect', () => {
+      setActiveLinkedTaskId(undefined);
+    });
+    const offDeleted = widgetBus.on('task:deleted', () => {
+      setActiveLinkedTaskId(undefined);
+    });
+    return () => {
+      offSelect();
+      offDeselect();
+      offDeleted();
+    };
   }, [pomodoroWidgetId]);
 
   // Refrescar widgets desde Papelera
@@ -665,9 +824,26 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
   // Datos derivados de Tareas de Hoy
   const todoWidget = widgetsMap['todo-list'];
   const todoData = useMemo(() => extractActiveTodoTab(todoWidget?.config), [todoWidget?.config]);
-  const todoCompletedCount = useMemo(
-    () => todoData.items.filter((i) => i.completed).length,
+  const pendingTodos = useMemo(
+    () =>
+      todoData.items
+        .filter((i) => !i.completed)
+        .sort((a, b) => (b.urgency ?? 0) - (a.urgency ?? 0)),
     [todoData.items],
+  );
+  const completedTodos = useMemo(() => todoData.items.filter((i) => i.completed), [todoData.items]);
+  const orderedPendingTodos = useMemo(() => {
+    if (!currentFocusedTaskId) return pendingTodos;
+    const focused = pendingTodos.find((i) => i.id === currentFocusedTaskId);
+    if (!focused) return pendingTodos;
+    return [focused, ...pendingTodos.filter((i) => i.id !== currentFocusedTaskId)];
+  }, [pendingTodos, currentFocusedTaskId]);
+  const activeTodoTabName = useMemo(
+    () =>
+      todoData.tabs.find((t) => t.id === todoData.activeTabId)?.name ??
+      todoData.tabs[0]?.name ??
+      'Lista',
+    [todoData.tabs, todoData.activeTabId],
   );
 
   const commitTodoItems = useCallback(
@@ -745,6 +921,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
   const handleLinkAndStartTodo = (item: TodoItem) => {
     const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
     if (!targetId) return;
+    setActiveLinkedTaskId(item.id);
     const mins = estimatedMinutesOf(item, timerCfg.workMinutes || 25);
     startFocusSession(targetId, {
       taskId: item.id,
@@ -771,9 +948,11 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
       id: genTodoId('todo'),
       text,
       completed: false,
+      ...(quickTaskUrgency > 0 ? { urgency: quickTaskUrgency as 1 | 2 | 3 } : {}),
     };
     commitTodoItems([...todoData.items, newItem]);
     setQuickTaskText('');
+    setQuickTaskUrgency(0);
   };
 
   // Datos derivados de Hábitos de Hoy
@@ -969,76 +1148,229 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
       ? formatStopwatch(timerCfg.elapsedMs)
       : formatMMSS(timerCfg.remainingSeconds);
 
+  const greeting = useMemo(() => {
+    const hour = Math.floor(nowMin / 60);
+    if (hour < 12) return 'Buenos días';
+    if (hour < 20) return 'Buenas tardes';
+    return 'Buenas noches';
+  }, [nowMin]);
+
+  const remainingEventsCount = useMemo(
+    () =>
+      todayEvents.filter((ev) => !ev.completed && ev.startMin + ev.durationMin > nowMin).length,
+    [todayEvents, nowMin],
+  );
+
+  const chronologicalTodayEvents = useMemo(
+    () =>
+      [...todayEvents].sort(
+        (a, b) => a.startMin - b.startMin || a.durationMin - b.durationMin,
+      ),
+    [todayEvents],
+  );
+
+  const hasRunningEvent = useMemo(
+    () =>
+      chronologicalTodayEvents.some(
+        (ev) => !ev.completed && ev.startMin <= nowMin && ev.startMin + ev.durationMin > nowMin,
+      ),
+    [chronologicalTodayEvents, nowMin],
+  );
+
+  const insertNowAtIndex = useMemo(() => {
+    if (hasRunningEvent) return -1;
+    const idx = chronologicalTodayEvents.findIndex((ev) => ev.startMin > nowMin);
+    return idx === -1 ? chronologicalTodayEvents.length : idx;
+  }, [chronologicalTodayEvents, hasRunningEvent, nowMin]);
+
+  const contextualSummary = useMemo(() => {
+    const tasksCount = pendingTodos.length;
+    if (tasksCount === 0 && remainingEventsCount === 0) {
+      return 'Día despejado. Todo listo para cerrar o descansar.';
+    }
+    if (tasksCount > 0 && remainingEventsCount === 0) {
+      return `${tasksCount} ${tasksCount === 1 ? 'tarea pendiente' : 'tareas pendientes'} por delante`;
+    }
+    if (tasksCount === 0 && remainingEventsCount > 0) {
+      return `${remainingEventsCount} ${remainingEventsCount === 1 ? 'bloque en agenda restante' : 'bloques en agenda restantes'}`;
+    }
+    return `${tasksCount} ${tasksCount === 1 ? 'tarea pendiente' : 'tareas pendientes'} y ${remainingEventsCount} ${remainingEventsCount === 1 ? 'bloque restante' : 'bloques restantes'} hoy`;
+  }, [pendingTodos.length, remainingEventsCount]);
+
+  const timerProgressPct = useMemo(() => {
+    if (timerCfg.technique === 'countup') {
+      const elapsedSec =
+        timerCfg.elapsedSeconds || Math.floor((timerCfg.elapsedMs ?? 0) / 1000);
+      if (elapsedSec <= 0 && timerCfg.state !== 'running') return 0;
+      return Math.min(100, Math.max(0, ((elapsedSec % 3600) / 3600) * 100));
+    }
+    const totalSeconds =
+      (timerCfg.phase === 'break' ? timerCfg.restMinutes : timerCfg.workMinutes) * 60;
+    if (totalSeconds <= 0) return 0;
+    const elapsed = Math.max(0, totalSeconds - timerCfg.remainingSeconds);
+    return Math.min(100, Math.max(0, (elapsed / totalSeconds) * 100));
+  }, [
+    timerCfg.technique,
+    timerCfg.elapsedSeconds,
+    timerCfg.elapsedMs,
+    timerCfg.state,
+    timerCfg.phase,
+    timerCfg.restMinutes,
+    timerCfg.workMinutes,
+    timerCfg.remainingSeconds,
+  ]);
+
+  const todoCompletedCount = completedTodos.length;
+
   return (
-    <div className="h-full w-full bg-[#111112] text-[#EDEDED] pl-4 pr-8 py-6 flex flex-col overflow-hidden select-none font-sans">
-      {/* Cabecera Superior: Status Bar del Día (Flush sobre #111112) */}
-      <header className="mb-5 pb-4 border-b border-white/[0.04] flex flex-wrap items-center justify-between gap-4 shrink-0">
-        <div className="flex flex-wrap items-baseline gap-6 min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight text-[#F4F4F5]">
+    <div
+      ref={containerRef}
+      onMouseMove={handlePointerMove}
+      onMouseLeave={handlePointerLeave}
+      style={{ '--mx': '-999px', '--my': '-999px', '--glow-opacity': '0' } as CSSProperties}
+      className="h-full w-full bg-[#111112] text-[#EDEDED] pl-6 pr-8 py-6 flex flex-col overflow-y-auto select-none font-sans"
+    >
+      {/* A. Cabecera Status Bar superior (al ras del lienzo) */}
+      <header className="pb-5 flex flex-wrap items-center justify-between gap-6 shrink-0">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-[#A1A1AA]">
             {naturalDateLabel}
+          </p>
+          <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-[#F4F4F5]">
+            {greeting}
           </h1>
+          <p className="mt-0.5 text-xs text-[#A1A1AA]">
+            {contextualSummary}
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            {/* Indicador 1: Foco acumulado hoy */}
-            <div className="flex items-center gap-1.5">
-              <FiClock size={13} className="text-[#FFC20D] shrink-0" />
-              <span className="font-normal text-[#A1A1AA]">Foco hoy</span>
-              <span className="font-mono font-semibold text-[#EDEDED] tracking-tighter tabular-nums">
-                {formatDurationMinutes(focusMinutesToday)}
+        {/* Pulso del Día: 3 métricas grandes estilo scorecard al ras del lienzo */}
+        <div className="flex flex-wrap items-stretch gap-6 shrink-0">
+          {/* Métrica 1: Foco hoy */}
+          <button
+            type="button"
+            onClick={() => navigate('stats')}
+            className="text-left group cursor-pointer transition-opacity hover:opacity-90"
+            title="Ver estadísticas de foco"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#71717A]">
+              <FiClock size={12} className="shrink-0" />
+              <span>Foco hoy</span>
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold tracking-tighter tabular-nums text-[#EDEDED] leading-none">
+              {formatDurationMinutes(focusMinutesToday)}
+            </div>
+          </button>
+
+          {/* Métrica 2: Tareas hoy */}
+          <button
+            type="button"
+            onClick={() => navigate('stats')}
+            className="relative pl-6 text-left group cursor-pointer transition-opacity hover:opacity-90"
+            title="Ver estadísticas de tareas"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-0 bottom-0 w-px bg-white/[0.06]"
+            >
+              <span
+                className="absolute inset-0 transition-opacity duration-300"
+                data-glow-divider=""
+                  style={GLOW_DIVIDER_STYLE}
+              />
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#71717A]">
+              <FiCheckCircle size={12} className="shrink-0" />
+              <span>Tareas</span>
+            </div>
+            <div className="mt-1 font-mono text-2xl font-bold tracking-tighter tabular-nums text-[#EDEDED] leading-none">
+              {todoCompletedCount}{' '}
+              <span className="text-base font-medium text-[#71717A]">
+                / {todoData.items.length}
               </span>
             </div>
+          </button>
 
-            <span className="h-3 w-px bg-white/[0.08]" aria-hidden="true" />
-
-            {/* Indicador 2: Tareas de hoy */}
-            <div className="flex items-center gap-1.5">
-              <FiCheckCircle size={13} className="text-emerald-400 shrink-0" />
-              <span className="font-mono font-semibold text-[#EDEDED] tracking-tighter tabular-nums">
-                {todoCompletedCount} / {todoData.items.length}
-              </span>
-              <span className="font-normal text-[#A1A1AA]">tareas</span>
+          {/* Métrica 3: Hábitos hoy */}
+          <button
+            type="button"
+            onClick={() => navigate('stats')}
+            className="relative pl-6 text-left group cursor-pointer transition-opacity hover:opacity-90"
+            title="Ver estadísticas de hábitos"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-0 bottom-0 w-px bg-white/[0.06]"
+            >
+              <span
+                className="absolute inset-0 transition-opacity duration-300"
+                data-glow-divider=""
+                  style={GLOW_DIVIDER_STYLE}
+              />
             </div>
-
-            <span className="h-3 w-px bg-white/[0.08]" aria-hidden="true" />
-
-            {/* Indicador 3: Hábitos de hoy */}
-            <div className="flex items-center gap-1.5">
-              <LuFlame size={13} className="text-[#FFC20D] shrink-0" />
-              <span className="font-mono font-semibold text-[#EDEDED] tracking-tighter tabular-nums">
-                {habitsSummary.completedToday} / {habitsSummary.scheduledToday}
-              </span>
-              <span className="font-normal text-[#A1A1AA]">hábitos</span>
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#71717A]">
+              <LuFlame
+                size={12}
+                className={`shrink-0 ${
+                  habitsSummary.completedToday > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]'
+                }`}
+              />
+              <span>Hábitos hoy</span>
             </div>
-          </div>
+            <div className="mt-1 font-mono text-2xl font-bold tracking-tighter tabular-nums text-[#EDEDED] leading-none">
+              {habitsSummary.completedToday}{' '}
+              <span className="text-base font-medium text-[#71717A]">
+                / {habitsSummary.scheduledToday}
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-1">
+              {habitsSummary.scheduledToday > 0 ? (
+                Array.from({ length: Math.min(8, habitsSummary.scheduledToday) }).map((_, idx) => {
+                  const isDone = idx < habitsSummary.completedToday;
+                  return (
+                    <span
+                      key={idx}
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isDone ? 'bg-[#FFC20D]' : 'bg-white/[0.12]'
+                      }`}
+                    />
+                  );
+                })
+              ) : (
+                <span className="text-[11px] text-[#A1A1AA]">Sin hábitos hoy</span>
+              )}
+            </div>
+          </button>
         </div>
       </header>
 
-      {/* Cuerpo Central de 3 Columnas (Un solo nivel de caja: la columna) */}
+      {/* Divider horizontal del header con glow radial */}
+      <div
+        aria-hidden="true"
+        className="relative h-px w-full bg-white/[0.05] overflow-hidden shrink-0"
+      >
+        <span
+          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+          data-glow-divider=""
+                  style={GLOW_DIVIDER_STYLE}
+        />
+      </div>
+
+      {/* Cuerpo Central de 3 Columnas Frameless */}
       {loadingWidgets ? (
         <div className="flex flex-1 items-center justify-center">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#FFC20D]/20 border-t-[#FFC20D]" />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-6 overflow-y-auto lg:overflow-hidden">
-          {/* COLUMNA 1: Foco y Tareas de Hoy */}
-          <section className="bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col h-full min-h-0">
-            <div className="mb-4 flex items-center justify-between gap-2 shrink-0">
-              <h2 className="text-sm font-medium tracking-tight text-[#EDEDED]">Tareas y Foco de Hoy</h2>
+        <div className="flex-1 pt-6 grid grid-cols-1 lg:grid-cols-[1.25fr_1fr_0.95fr] gap-y-8 lg:gap-x-0 items-stretch">
+          {/* B. COLUMNA 1: Foco y Tareas Flotantes */}
+          <section className="relative flex flex-col gap-5 min-w-0 lg:pr-8">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-medium tracking-tight text-[#A1A1AA]">
+                Enfoque y tareas
+              </h2>
               <div className="flex items-center gap-1.5 min-w-0">
-                {todoData.hasTabs && todoData.tabs.length > 0 && (
-                  <select
-                    value={todoData.activeTabId}
-                    onChange={(e) => handleSelectTodoTab(e.target.value)}
-                    aria-label="Seleccionar lista de tareas"
-                    className="max-w-[140px] truncate rounded-md bg-white/[0.04] hover:bg-white/[0.07] px-2 py-1 text-[11px] font-medium text-[#EDEDED] [color-scheme:dark] outline-none transition-colors cursor-pointer"
-                  >
-                    {todoData.tabs.map((tab) => (
-                      <option key={tab.id} value={tab.id} className="bg-[#1A1A1D] text-[#EDEDED]">
-                        {tab.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
                 <button
                   type="button"
                   onClick={() => navigate('zen')}
@@ -1050,167 +1382,377 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               </div>
             </div>
 
-            {/* Temporizador Compacto (flota sobre #1A1A1D, sin caja anidada) */}
-            <div className="mb-3 pb-4 border-b border-white/[0.05] shrink-0">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span
-                      className={`text-[11px] font-medium ${
-                        timerCfg.phase === 'break' ? 'text-emerald-400' : 'text-[#FFC20D]'
+            {/* Dial radial de precisión */}
+            <div className="relative -top-6 -mb-6 flex justify-center pb-1">
+              <PrecisionTimerDial
+                progressPct={timerCfg.technique === 'countup' ? 100 : timerProgressPct}
+                stopwatchMode={timerCfg.technique === 'countup'}
+                timeText={timerDisplay}
+                phase={timerCfg.phase}
+                state={timerCfg.state}
+                onToggle={() => {
+                  const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
+                  if (targetId) togglePomodoro(targetId);
+                }}
+                onReset={() => {
+                  const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
+                  if (targetId) resetPomodoro(targetId);
+                }}
+              />
+            </div>
+
+            {/* Input de tarea rápida frameless + selector de lista */}
+            <div className="flex items-center gap-2.5">
+              <form
+                onSubmit={handleQuickAddTask}
+                className="flex flex-1 min-w-0 items-center gap-2 border-b border-white/[0.08] bg-transparent px-1 py-2 focus-within:border-white/[0.28] focus-within:bg-white/[0.015] transition-colors"
+              >
+                <FiPlus size={14} className="text-[#71717A] shrink-0" />
+                <input
+                  type="text"
+                  value={quickTaskText}
+                  onChange={(e) => setQuickTaskText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && quickTaskText) {
+                      e.preventDefault();
+                      setQuickTaskText('');
+                    }
+                  }}
+                  placeholder={`Añadir a ${activeTodoTabName}...`}
+                  aria-label={`Añadir a ${activeTodoTabName}`}
+                  className="w-full bg-transparent text-xs text-[#EDEDED] placeholder-[#71717A] outline-none select-text"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setQuickTaskUrgency((u) => ((u + 1) % 4) as 0 | 1 | 2 | 3)
+                  }
+                  title={
+                    quickTaskUrgency === 0
+                      ? 'Urgencia: ninguna (clic para cambiar)'
+                      : quickTaskUrgency === 1
+                        ? 'Urgencia: baja (clic para cambiar)'
+                        : quickTaskUrgency === 2
+                          ? 'Urgencia: media (clic para cambiar)'
+                          : 'Urgencia: alta (clic para cambiar)'
+                  }
+                  aria-label={
+                    quickTaskUrgency === 0
+                      ? 'Urgencia: ninguna'
+                      : quickTaskUrgency === 1
+                        ? 'Urgencia: baja'
+                        : quickTaskUrgency === 2
+                          ? 'Urgencia: media'
+                          : 'Urgencia: alta'
+                  }
+                  className="flex h-6 min-w-[26px] shrink-0 items-center justify-center px-1.5 rounded text-[#71717A] hover:bg-white/[0.05] transition-colors cursor-pointer"
+                >
+                  <span className="font-mono text-[13px] font-medium leading-none tracking-tight tabular-nums">
+                    {quickTaskUrgency === 0 && <span className="text-[#71717A]">--</span>}
+                    {quickTaskUrgency === 1 && <span className="text-[#D4D4D8]">!</span>}
+                    {quickTaskUrgency === 2 && <span className="text-p2/60">!!</span>}
+                    {quickTaskUrgency === 3 && <span className="text-p2">!!!</span>}
+                  </span>
+                </button>
+                {quickTaskText.trim() && (
+                  <button
+                    type="submit"
+                    title="Añadir tarea (Enter)"
+                    aria-label="Añadir tarea"
+                    className="flex h-5 shrink-0 items-center justify-center rounded border border-white/[0.08] bg-white/[0.06] px-1.5 font-mono text-[10px] leading-none text-[#A1A1AA] transition-colors hover:bg-white/[0.12] hover:text-[#EDEDED] cursor-pointer"
+                  >
+                    ↵
+                  </button>
+                )}
+              </form>
+
+              {todoData.hasTabs && todoData.tabs.length > 0 && (
+                <div ref={todoTabMenuRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setTodoTabMenuOpen((v) => !v)}
+                    aria-haspopup="listbox"
+                    aria-expanded={todoTabMenuOpen}
+                    aria-label="Seleccionar lista de tareas"
+                    className="inline-flex h-8 items-center gap-1.5 px-1 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
+                  >
+                    <span className="max-w-[120px] truncate">{activeTodoTabName}</span>
+                    <span className="font-mono text-sm text-[#71717A] tabular-nums">
+                      {pendingTodos.length}
+                    </span>
+                    <FiChevronDown
+                      size={12}
+                      className={`shrink-0 transition-transform duration-150 ${
+                        todoTabMenuOpen ? 'rotate-180' : ''
                       }`}
+                    />
+                  </button>
+
+                  {todoTabMenuOpen && (
+                    <div
+                      role="listbox"
+                      aria-label="Listas de tareas"
+                      className="absolute right-0 top-full mt-1.5 w-48 rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.6)] z-[var(--z-menu)]"
                     >
-                      {timerCfg.phase === 'break' ? 'Descanso' : 'Enfoque'}
-                    </span>
-                    {timerCfg.state === 'running' && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#FFC20D] animate-pulse" />
-                    )}
-                  </div>
-                  <div className="font-mono text-3xl font-semibold tracking-tighter text-[#EDEDED] tabular-nums leading-none">
-                    <DimColon text={timerDisplay} />
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
-                      if (targetId) togglePomodoro(targetId);
-                    }}
-                    title={timerCfg.state === 'running' ? 'Pausar' : 'Iniciar'}
-                    aria-label={timerCfg.state === 'running' ? 'Pausar' : 'Iniciar'}
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFC20D] text-[#111112] hover:bg-[#E6AD05] active:scale-[0.96] transition-all duration-100 cursor-pointer ${
-                      timerCfg.state === 'running' ? 'shadow-[0_0_20px_rgba(255,194,13,0.2)]' : ''
-                    }`}
-                  >
-                    {timerCfg.state === 'running' ? (
-                      <FiPause size={15} />
-                    ) : (
-                      <FiPlay size={15} className="translate-x-[1px]" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
-                      if (targetId) resetPomodoro(targetId);
-                    }}
-                    title="Reiniciar"
-                    aria-label="Reiniciar"
-                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/[0.04] text-[#A1A1AA] hover:bg-white/[0.08] hover:text-[#EDEDED] transition-colors cursor-pointer"
-                  >
-                    <FiRotateCcw size={14} />
-                  </button>
-                </div>
-              </div>
-
-              {timerCfg.linkedTaskName && (
-                <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <FiLink size={12} className="text-[#FFC20D] shrink-0" />
-                    <span className="truncate font-medium text-[#EDEDED]">
-                      {timerCfg.linkedTaskName}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
-                      if (targetId) unlinkPomodoroTask(targetId);
-                    }}
-                    title="Desvincular tarea"
-                    aria-label="Desvincular tarea"
-                    className="text-[#A1A1AA] hover:text-[#EDEDED] shrink-0 cursor-pointer"
-                  >
-                    <FiX size={12} />
-                  </button>
+                      {todoData.tabs.map((tab) => {
+                        const isSelected = tab.id === todoData.activeTabId;
+                        const tabPendingCount = tab.items.filter((i) => !i.completed).length;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              handleSelectTodoTab(tab.id);
+                              setTodoTabMenuOpen(false);
+                            }}
+                            className={`relative flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-white/[0.08] text-[#EDEDED] font-medium'
+                                : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
+                            }`}
+                          >
+                            <span aria-hidden="true" className="hover-glow-border" />
+                            <span className="min-w-0 truncate">{tab.name}</span>
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              <span className="font-mono text-sm text-[#71717A] tabular-nums">
+                                {tabPendingCount}
+                              </span>
+                              {isSelected && <FiCheck size={12} className="shrink-0" />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Lista de Tareas de Hoy */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 divide-y divide-white/[0.03]">
-              {todoData.items.length === 0 ? (
-                <div className="flex h-full min-h-[120px] items-center justify-center text-xs text-[#A1A1AA]">
-                  Sin tareas en la lista activa
+            {/* Flujo de tareas flotantes */}
+            <div className="flex flex-col gap-1">
+              {orderedPendingTodos.length === 0 ? (
+                <div className="py-6 text-center text-xs text-[#71717A]">
+                  {completedTodos.length > 0
+                    ? 'Todo listo por hoy.'
+                    : 'Sin tareas pendientes. Añade una arriba para empezar.'}
                 </div>
               ) : (
-                todoData.items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="group flex items-center gap-2.5 rounded-md px-2 py-2.5 hover:bg-white/[0.03] transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTodo(item.id)}
-                      aria-label={`Marcar "${item.text}"`}
-                      aria-pressed={item.completed}
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
-                        item.completed
-                          ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
-                          : 'border-[#3B3B42] bg-transparent hover:border-[#A1A1AA]'
+                orderedPendingTodos.map((item) => {
+                  const isFocused = currentFocusedTaskId === item.id;
+                  const isRunningFocus =
+                    isFocused && timerCfg.state === 'running' && timerCfg.phase !== 'break';
+                  const isPausedFocus = isFocused && !isRunningFocus;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`relative group flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 transition-colors ${
+                        isRunningFocus
+                          ? 'bg-[#FFC20D] border border-transparent text-[#111112] [filter:drop-shadow(0_0_4px_rgba(255,194,13,0.68))_drop-shadow(0_0_8px_rgba(255,194,13,0.34))]'
+                          : isPausedFocus
+                            ? 'bg-[#EDEDED]/85 border border-transparent text-[#111112] [filter:drop-shadow(0_0_3px_rgba(237,237,237,0.45))_drop-shadow(0_0_7px_rgba(237,237,237,0.2))]'
+                            : `border border-transparent ${
+                                item.urgency === 1
+                                  ? 'bg-[#D4D4D8]/[0.04] hover:bg-[#D4D4D8]/[0.09]'
+                                  : item.urgency === 2
+                                    ? 'bg-p2/[0.05] hover:bg-p2/[0.10]'
+                                    : item.urgency === 3
+                                      ? 'bg-p2/[0.10] hover:bg-p2/[0.18]'
+                                      : 'bg-transparent hover:bg-white/[0.035]'
+                              }`
                       }`}
                     >
-                      {item.completed && <FiCheck size={11} strokeWidth={3} />}
-                    </button>
-
-                    <span
-                      className={`min-w-0 flex-1 truncate text-xs transition-all duration-200 ${
-                        item.completed ? 'line-through text-[#71717A]' : 'text-[#EDEDED]'
-                      }`}
-                    >
-                      {item.text}
-                    </span>
-
-                    <div className="flex shrink-0 items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {!item.completed && (
-                        <button
-                          type="button"
-                          onClick={() => handleLinkAndStartTodo(item)}
-                          title="Vincular e iniciar temporizador"
-                          aria-label={`Iniciar foco en ${item.text}`}
-                          className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FFC20D] transition-colors cursor-pointer"
-                        >
-                          <FiPlay size={11} />
-                        </button>
+                      {!isRunningFocus && (
+                        <span aria-hidden="true" className="hover-glow-border" />
                       )}
                       <button
                         type="button"
-                        onClick={() => handleDeleteTodo(item.id)}
-                        title="Eliminar tarea"
-                        aria-label={`Eliminar ${item.text}`}
-                        className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] hover:bg-red-500/15 hover:text-red-400 transition-colors cursor-pointer"
+                        onClick={() => handleToggleTodo(item.id)}
+                        aria-label={`Marcar "${item.text}"`}
+                        aria-pressed={item.completed}
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
+                          isFocused
+                            ? 'border-[#111112]/40 bg-transparent hover:border-[#111112]'
+                            : 'border-[#3F3F46] bg-transparent hover:border-[#A1A1AA]'
+                        }`}
+                      />
+
+                      <span
+                        className={`min-w-0 flex-1 truncate text-xs transition-all duration-200 ${
+                          isFocused ? 'font-semibold text-[#111112]' : 'text-[#D4D4D8]'
+                        }`}
                       >
-                        <FiTrash2 size={11} />
-                      </button>
+                        {item.text}
+                      </span>
+
+                      {isFocused && (
+                        <span className="shrink-0 text-[10px] font-semibold text-[#111112]">
+                          {isRunningFocus
+                            ? 'En curso'
+                            : timerCfg.phase === 'break'
+                              ? 'Descanso'
+                              : 'En pausa'}
+                        </span>
+                      )}
+
+                      <div
+                        className={`flex shrink-0 items-center gap-1 transition-opacity ${
+                          isFocused ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
+                        {isFocused ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveLinkedTaskId(undefined);
+                              const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
+                              if (targetId) unlinkPomodoroTask(targetId);
+                            }}
+                            title="En foco (clic para desvincular)"
+                            aria-label={`Desvincular foco de ${item.text}`}
+                            className="flex h-6 w-6 items-center justify-center rounded text-[#111112]/80 hover:text-[#111112] hover:bg-[#111112]/10 transition-colors cursor-pointer"
+                          >
+                            <FiLink2 size={12} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleLinkAndStartTodo(item)}
+                            title="Vincular e iniciar temporizador"
+                            aria-label={`Iniciar foco en ${item.text}`}
+                            className="flex h-6 w-6 items-center justify-center rounded text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FFC20D] transition-colors cursor-pointer"
+                          >
+                            <FiPlay size={11} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTodo(item.id)}
+                          title="Eliminar tarea"
+                          aria-label={`Eliminar ${item.text}`}
+                          className={`flex h-6 w-6 items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-all cursor-pointer ${
+                            isFocused
+                              ? 'text-[#111112]/70 hover:text-[#111112] hover:bg-[#111112]/10'
+                              : 'text-[#A1A1AA] hover:bg-red-500/15 hover:text-red-400'
+                          }`}
+                        >
+                          <FiTrash2 size={11} />
+                        </button>
+                      </div>
+
+                      <span
+                        className={`flex h-5 shrink-0 items-center justify-center font-mono text-xs font-medium leading-none tracking-tight tabular-nums transition-all ${
+                          isFocused
+                            ? 'text-[#111112]/80 opacity-100'
+                            : item.urgency && item.urgency > 0
+                              ? `${
+                                  item.urgency === 1
+                                    ? 'text-[#D4D4D8]'
+                                    : item.urgency === 2
+                                      ? 'text-p2/60'
+                                      : 'text-p2'
+                                } opacity-100`
+                              : 'text-[#71717A] opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
+                        {item.urgency === 1
+                          ? '!'
+                          : item.urgency === 2
+                            ? '!!'
+                            : item.urgency === 3
+                              ? '!!!'
+                              : '--'}
+                      </span>
                     </div>
+                  );
+                })
+              )}
+
+              {/* Acordeón discreto de tareas completadas */}
+              {completedTodos.length > 0 && (
+                <div className="relative mt-2 pt-2">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-white/[0.04]"
+                  >
+                    <span
+                      data-glow-divider=""
+                      className="absolute inset-0 transition-opacity duration-300"
+                      style={GLOW_DIVIDER_STYLE}
+                    />
                   </div>
-                ))
+                  <button
+                    type="button"
+                    onClick={() => setShowCompletedTodos((v) => !v)}
+                    aria-expanded={showCompletedTodos}
+                    className="inline-flex items-center gap-1.5 px-1.5 py-1 text-[11px] font-medium text-[#71717A] hover:text-[#A1A1AA] transition-colors cursor-pointer"
+                  >
+                    {showCompletedTodos ? (
+                      <FiChevronDown size={12} />
+                    ) : (
+                      <FiChevronRight size={12} />
+                    )}
+                    <span>Completadas ({completedTodos.length})</span>
+                  </button>
+
+                  {showCompletedTodos && (
+                    <div className="mt-1 flex flex-col gap-0.5">
+                      {completedTodos.map((item) => (
+                        <div
+                          key={item.id}
+                          className="relative group flex items-center gap-2.5 rounded-lg px-2.5 py-2 hover:bg-white/[0.03] transition-colors"
+                        >
+                          <span aria-hidden="true" className="hover-glow-border" />
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTodo(item.id)}
+                            aria-label={`Desmarcar "${item.text}"`}
+                            aria-pressed={true}
+                            className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-transparent bg-white/[0.15] text-[#EDEDED] active:scale-90 transition-all duration-75 cursor-pointer"
+                          >
+                            <FiCheck size={11} strokeWidth={3} />
+                          </button>
+
+                          <span className="min-w-0 flex-1 truncate text-xs line-through text-[#71717A] transition-all duration-200">
+                            {item.text}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTodo(item.id)}
+                            title="Eliminar tarea"
+                            aria-label={`Eliminar ${item.text}`}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#A1A1AA] opacity-0 group-hover:opacity-100 hover:bg-red-500/15 hover:text-red-400 transition-all cursor-pointer"
+                          >
+                            <FiTrash2 size={11} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
-            {/* Input rápido flush al pie de la lista */}
-            <form
-              onSubmit={handleQuickAddTask}
-              className="mt-2 pt-2.5 border-t border-white/[0.05] flex items-center gap-2 shrink-0"
+            <div
+              aria-hidden="true"
+              className="hidden lg:block pointer-events-none absolute right-0 top-0 bottom-0 w-px bg-white/[0.05]"
             >
-              <FiPlus size={14} className="text-[#A1A1AA]/60 shrink-0" />
-              <input
-                type="text"
-                value={quickTaskText}
-                onChange={(e) => setQuickTaskText(e.target.value)}
-                placeholder="Añadir tarea para hoy (Enter)..."
-                aria-label="Añadir tarea para hoy"
-                className="w-full bg-transparent py-1 text-xs text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none focus:placeholder-[#A1A1AA]/70 transition-colors"
+              <span
+                className="absolute inset-0 transition-opacity duration-300"
+                data-glow-divider=""
+                  style={GLOW_DIVIDER_STYLE}
               />
-            </form>
+            </div>
           </section>
 
-          {/* COLUMNA 2: Agenda y Línea de Tiempo de Hoy */}
-          <section className="bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col h-full min-h-0">
-            <div className="mb-4 flex items-center justify-between gap-2 shrink-0">
-              <h2 className="text-sm font-medium tracking-tight text-[#EDEDED]">Agenda de Hoy</h2>
+          {/* C. COLUMNA 2: Agenda y Línea de Tiempo de Hoy al Ras */}
+          <section className="relative flex flex-col gap-5 min-w-0 lg:px-8">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-medium tracking-tight text-[#A1A1AA]">
+                Agenda de hoy
+              </h2>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -1229,153 +1771,206 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   onClick={() => navigate('calendar')}
                   className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
-                  <span>Ver Calendario Completo</span>
+                  <span>Calendario</span>
                   <FiArrowUpRight size={12} />
                 </button>
               </div>
             </div>
 
-            {/* Destacado de Próximo Evento (flota con acento lateral, sin caja cerrada) */}
-            <div className="mb-3 pb-4 border-b border-white/[0.05] shrink-0">
-              {featuredEvent ? (
-                (() => {
-                  const tag = featuredEvent.event.tagId
-                    ? tagMap.get(featuredEvent.event.tagId)
-                    : undefined;
-                  const accentColor = tagColorHex(tag?.color) ?? '#FFC20D';
-                  const endMin = Math.min(
-                    1440,
-                    featuredEvent.event.startMin + featuredEvent.event.durationMin,
-                  );
+            {chronologicalTodayEvents.length === 0 ? (
+              <div className="flex flex-col items-start gap-2 py-6">
+                <p className="text-xs text-[#71717A]">Día despejado.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewEventTime(formatHour(nextHalfHourMin()));
+                    setEventModalOpen(true);
+                  }}
+                  className="text-xs font-medium text-[#FFC20D] hover:text-[#E6AD05] transition-colors cursor-pointer"
+                >
+                  + Agendar bloque
+                </button>
+              </div>
+            ) : (
+              (() => {
+                const nowIndicator = (
+                  <div
+                    className="relative flex items-center gap-2 py-1"
+                    aria-label={`Ahora ${formatHour(nowMin)}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[16px] top-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-[#FFC20D] shadow-[0_0_8px_#FFC20D,0_0_14px_rgba(255,194,13,0.6)]"
+                    />
+                    <span className="shrink-0 font-mono text-[11px] font-semibold tracking-tighter tabular-nums text-[#FFC20D]">
+                      <DimColon text={formatHour(nowMin)} />
+                    </span>
+                    <span className="h-px flex-1 bg-gradient-to-r from-[#FFC20D]/60 via-[#FFC20D]/25 to-transparent" />
+                    <span className="shrink-0 text-[10px] font-medium text-[#FFC20D]/90">
+                      Ahora
+                    </span>
+                  </div>
+                );
 
-                  return (
+                return (
+                  <div className="relative pl-5 space-y-3">
+                    {/* Línea guía vertical continua de 2px */}
                     <div
-                      className="pl-3.5 py-1 border-l-2"
-                      style={{ borderLeftColor: accentColor }}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span
-                          className={`text-[11px] font-semibold ${
-                            featuredEvent.isRunning ? 'text-[#FFC20D]' : 'text-[#A1A1AA]'
-                          }`}
-                        >
-                          {featuredEvent.statusLabel}
-                        </span>
-                        <span className="font-mono text-xs text-[#A1A1AA] tracking-tight tabular-nums">
-                          <DimColon text={formatHour(featuredEvent.event.startMin)} /> – <DimColon text={formatHour(endMin)} />
-                        </span>
-                      </div>
-                      <p className="truncate text-sm font-semibold text-[#EDEDED]">
-                        {featuredEvent.event.title}
-                      </p>
-                      {tag && (
-                        <span
-                          className="mt-1.5 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium"
-                          style={{
-                            backgroundColor: `${accentColor}20`,
-                            color: accentColor,
-                          }}
-                        >
-                          {tag.name}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })()
-              ) : (
-                <div className="py-3 text-xs text-[#A1A1AA]">
-                  {todayEvents.length === 0
-                    ? 'Sin eventos programados para hoy'
-                    : 'Todos los eventos de hoy han finalizado'}
-                </div>
-              )}
-            </div>
+                      className="pointer-events-none absolute left-[7px] top-2 bottom-2 w-[2px] bg-white/[0.06]"
+                      aria-hidden="true"
+                    />
 
-            {/* Línea de tiempo cronológica vertical (siguientes eventos sin duplicar el de turno) */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-1 divide-y divide-white/[0.03]">
-              {todayEvents
-                .filter((ev) => ev.id !== featuredEvent?.event.id)
-                .map((ev) => {
-                  const tag = ev.tagId ? tagMap.get(ev.tagId) : undefined;
-                  const accentColor = tagColorHex(tag?.color) ?? '#868e9a';
-                  const endMin = Math.min(1440, ev.startMin + ev.durationMin);
-                  const isPast = ev.startMin + ev.durationMin <= nowMin;
+                    {chronologicalTodayEvents.map((ev, idx) => {
+                      const tag = ev.tagId ? tagMap.get(ev.tagId) : undefined;
+                      const accentColor = tagColorHex(tag?.color);
+                      const endMin = Math.min(1440, ev.startMin + ev.durationMin);
+                      const isRunningNow =
+                        !ev.completed && ev.startMin <= nowMin && ev.startMin + ev.durationMin > nowMin;
+                      const isDoneOrPast = ev.completed || ev.startMin + ev.durationMin <= nowMin;
+                      const isFeatured =
+                        isRunningNow || (!hasRunningEvent && featuredEvent?.event.id === ev.id);
+                      const statusText = isRunningNow
+                        ? 'En curso'
+                        : isFeatured && featuredEvent
+                          ? featuredEvent.statusLabel
+                          : null;
 
-                  return (
-                    <div
-                      key={ev.id}
-                      className={`flex items-stretch gap-3 rounded-md px-2 py-2.5 hover:bg-white/[0.03] transition-colors ${
-                        ev.completed || isPast ? 'opacity-55' : ''
-                      }`}
-                    >
-                      <div
-                        className="w-0.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: accentColor }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs text-[#A1A1AA] tracking-tight tabular-nums">
-                            <DimColon text={formatHour(ev.startMin)} /> - <DimColon text={formatHour(endMin)} />
-                          </span>
-                          {ev.reminderMinBefore !== null &&
-                            ev.reminderMinBefore !== undefined && (
-                              <div className="flex items-center gap-1.5 shrink-0 text-[10px] text-[#A1A1AA]">
-                                <FiBell size={11} />
-                                <span className="font-mono">
-                                  {ev.reminderMinBefore === 0
-                                    ? 'Al momento'
-                                    : ev.reminderMinBefore === 60
-                                      ? '1 h antes'
-                                      : `${ev.reminderMinBefore} min antes`}
-                                </span>
+                      return (
+                        <Fragment key={ev.id}>
+                          {idx === insertNowAtIndex && nowIndicator}
+                          <div className="relative">
+                            {/* Punto conector sobre la línea guía */}
+                            <span
+                              aria-hidden="true"
+                              className={`absolute -left-[17px] top-3 h-2.5 w-2.5 rounded-full ${
+                                isRunningNow
+                                  ? 'bg-[#FFC20D] shadow-[0_0_8px_#FFC20D,0_0_16px_rgba(255,194,13,0.55)]'
+                                  : isDoneOrPast
+                                    ? 'bg-[#3F3F46] opacity-50'
+                                    : ''
+                              }`}
+                              style={
+                                isRunningNow || isDoneOrPast
+                                  ? undefined
+                                  : { backgroundColor: accentColor ?? '#3F3F46' }
+                              }
+                            />
+
+                            <div
+                              className={`rounded-lg px-3 py-2 transition-all ${
+                                isFeatured
+                                  ? 'bg-white/[0.03] border border-white/[0.06]'
+                                  : 'hover:bg-white/[0.03]'
+                              } ${
+                                !isRunningNow && isDoneOrPast
+                                  ? 'opacity-45 hover:opacity-80 transition-opacity'
+                                  : ''
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-mono text-xs text-[#A1A1AA] tracking-tighter tabular-nums">
+                                    <DimColon text={formatHour(ev.startMin)} /> –{' '}
+                                    <DimColon text={formatHour(endMin)} />
+                                  </span>
+                                  {statusText && (
+                                    <span
+                                      className={`text-[10px] font-semibold ${
+                                        isRunningNow ? 'text-[#FFC20D]' : 'text-[#A1A1AA]'
+                                      }`}
+                                    >
+                                      {statusText}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {ev.reminderMinBefore !== null &&
+                                  ev.reminderMinBefore !== undefined && (
+                                    <div className="flex items-center gap-1 shrink-0 text-[10px] text-[#71717A]">
+                                      <FiBell size={11} />
+                                      <span className="font-mono">
+                                        {ev.reminderMinBefore === 0
+                                          ? 'Al momento'
+                                          : ev.reminderMinBefore === 60
+                                            ? '1 h antes'
+                                            : `${ev.reminderMinBefore} min antes`}
+                                      </span>
+                                    </div>
+                                  )}
                               </div>
-                            )}
-                        </div>
-                        <p
-                          className={`mt-0.5 truncate text-xs font-medium text-[#EDEDED] ${
-                            ev.completed ? 'line-through' : ''
-                          }`}
-                        >
-                          {ev.title}
-                        </p>
-                        {tag && (
-                          <span
-                            className="mt-1 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium"
-                            style={{
-                              backgroundColor: `${accentColor}20`,
-                              color: accentColor,
-                            }}
-                          >
-                            {tag.name}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+
+                              <p
+                                className={`mt-0.5 truncate text-xs font-medium text-[#EDEDED] ${
+                                  ev.completed ? 'line-through text-[#71717A]' : ''
+                                }`}
+                              >
+                                {ev.title}
+                              </p>
+
+                              {tag && (
+                                <span
+                                  className="mt-1 inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                  style={{
+                                    backgroundColor: `${accentColor ?? '#868e9a'}20`,
+                                    color: accentColor ?? '#868e9a',
+                                  }}
+                                >
+                                  {tag.name}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </Fragment>
+                      );
+                    })}
+
+                    {insertNowAtIndex === chronologicalTodayEvents.length && nowIndicator}
+                  </div>
+                );
+              })()
+            )}
+
+            <div
+              aria-hidden="true"
+              className="hidden lg:block pointer-events-none absolute right-0 top-0 bottom-0 w-px bg-white/[0.05]"
+            >
+              <span
+                className="absolute inset-0 transition-opacity duration-300"
+                data-glow-divider=""
+                  style={GLOW_DIVIDER_STYLE}
+              />
             </div>
           </section>
 
-          {/* COLUMNA 3: Hábitos de Hoy + Nota Diaria Rápida */}
-          <div className="h-full flex flex-col gap-5 min-h-0">
-            {/* Panel Superior: Hábitos de Hoy */}
-            <section className="flex-1 min-h-0 bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col">
-              <div className="mb-3 flex items-center justify-between gap-2 shrink-0">
-                <h2 className="text-sm font-medium tracking-tight text-[#EDEDED]">Hábitos de Hoy</h2>
+          {/* D. COLUMNA 3: Hábitos Flotantes y Nota del Día Dinámica */}
+          <section className="flex flex-col gap-7 min-w-0 lg:pl-8">
+            {/* Bloque Hábitos */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-medium tracking-tight text-[#A1A1AA]">
+                  Hábitos de hoy
+                </h2>
                 <button
                   type="button"
                   onClick={() => navigate('habits')}
                   className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
-                  <span>Ver Hábitos</span>
+                  <span>Hábitos</span>
                   <FiArrowUpRight size={12} />
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto pr-1 divide-y divide-white/[0.03]">
+              <div className="flex flex-col gap-1.5">
                 {todaysHabits.length === 0 ? (
-                  <div className="flex h-full min-h-[80px] items-center justify-center text-xs text-[#A1A1AA]">
-                    Sin hábitos programados para hoy
+                  <div className="flex flex-col items-start gap-2 py-4">
+                    <p className="text-xs text-[#71717A]">Sin hábitos programados para hoy.</p>
+                    <button
+                      type="button"
+                      onClick={() => navigate('habits')}
+                      className="text-xs font-medium text-[#FFC20D] hover:text-[#E6AD05] transition-colors cursor-pointer"
+                    >
+                      Configurar hábitos
+                    </button>
                   </div>
                 ) : (
                   todaysHabits.map((habit) => {
@@ -1387,32 +1982,46 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     return (
                       <div
                         key={habit.id}
-                        className="flex items-center justify-between gap-2.5 rounded-md px-2 py-2.5 hover:bg-white/[0.03] transition-colors"
+                        className="relative flex items-center justify-between gap-2.5 rounded-lg bg-transparent hover:bg-white/[0.035] px-2.5 py-2 transition-colors"
                       >
+                        <span aria-hidden="true" className="hover-glow-border" />
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           {habit.mode === 'quantitative' ? (
-                            <button
-                              type="button"
-                              onClick={() => handleLogHabitValue(habit.id, currentVal + 1)}
-                              title="Sumar 1"
-                              aria-label={`Sumar 1 a ${habit.name}`}
-                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#FFC20D]/15 text-[10px] font-bold leading-none text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
-                            >
-                              +1
-                            </button>
+                            currentVal >= targetVal ? (
+                              <button
+                                type="button"
+                                onClick={() => handleLogHabitValue(habit.id, 0)}
+                                title="Reiniciar progreso de hoy"
+                                aria-label={`Desmarcar ${habit.name}`}
+                                aria-pressed={true}
+                                className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-transparent bg-white/[0.15] text-[#EDEDED] active:scale-90 transition-all duration-75 cursor-pointer"
+                              >
+                                <FiCheck size={11} strokeWidth={3} />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleLogHabitValue(habit.id, currentVal + 1)}
+                                title="Sumar 1"
+                                aria-label={`Sumar 1 a ${habit.name}`}
+                                className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-white/[0.05] text-[9px] font-bold leading-none text-[#EDEDED] hover:bg-[#FFC20D]/20 hover:text-[#FFC20D] active:scale-90 transition-all duration-75 cursor-pointer"
+                              >
+                                +1
+                              </button>
+                            )
                           ) : (
                             <button
                               type="button"
                               onClick={() => handleToggleHabitToday(habit.id)}
                               aria-label={`Completar ${habit.name}`}
                               aria-pressed={completed}
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-75 cursor-pointer ${
                                 completed
-                                  ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
-                                  : 'border-[#3B3B42] bg-transparent hover:border-[#A1A1AA]'
+                                  ? 'border-transparent bg-white/[0.15] text-[#EDEDED]'
+                                  : 'border-[#3F3F46] bg-transparent hover:border-[#A1A1AA]'
                               }`}
                             >
-                              {completed && <FiCheck size={12} strokeWidth={3} />}
+                              {completed && <FiCheck size={11} strokeWidth={3} />}
                             </button>
                           )}
 
@@ -1425,7 +2034,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                               {habit.name}
                             </p>
                             {habit.mode === 'quantitative' && (
-                              <span className="shrink-0 text-[11px] text-[#A1A1AA] tabular-nums">
+                              <span className="shrink-0 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
                                 {currentVal} / {targetVal}
                                 {habit.unit ? ` ${habit.unit}` : ''}
                               </span>
@@ -1438,7 +2047,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                             streak > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]'
                           }`}
                         >
-                          <LuFlame size={13} className="text-[#FFC20D]" />
+                          <LuFlame size={13} />
                           {streak}
                         </span>
                       </div>
@@ -1446,21 +2055,23 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   })
                 )}
               </div>
-            </section>
+            </div>
 
-            {/* Panel Inferior: Nota Diaria Rápida (Flush sobre #1A1A1D) */}
-            <section className="flex-1 min-h-0 bg-[#1A1A1D] rounded-xl border border-[#2E2E33] border-t-white/[0.09] shadow-[0_4px_20px_rgba(0,0,0,0.45)] p-5 flex flex-col">
-              <div className="mb-3 pb-2.5 border-b border-white/[0.04] flex items-center justify-between gap-2 shrink-0">
+            {/* Bloque Nota del Día con Auto-Expansión Dinámica */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <h2 className="text-sm font-medium tracking-tight text-[#EDEDED] shrink-0">Nota de Hoy</h2>
+                  <h2 className="text-xs font-medium tracking-tight text-[#A1A1AA] shrink-0">
+                    Nota del día
+                  </h2>
                   <span className="truncate font-mono text-[11px] font-normal text-[#71717A]">
-                    {todayStr}.md
+                    ({todayStr}.md)
                   </span>
                   {noteSaveStatus === 'saving' && (
-                    <span className="text-[10px] text-[#FFC20D]">Guardando...</span>
+                    <span className="text-[10px] text-[#A1A1AA]">Guardando...</span>
                   )}
                   {noteSaveStatus === 'saved' && (
-                    <span className="text-[10px] text-emerald-400">Guardado</span>
+                    <span className="text-[10px] text-[#71717A]">Guardado</span>
                   )}
                 </div>
 
@@ -1469,20 +2080,24 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   onClick={() => navigate('notes')}
                   className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FFC20D] transition-colors cursor-pointer"
                 >
-                  <span>Abrir Notas</span>
+                  <span>Notas</span>
                   <FiArrowUpRight size={12} />
                 </button>
               </div>
 
               <textarea
+                ref={dailyNoteTextareaRef}
                 value={dailyNoteContent}
-                onChange={(e) => handleDailyNoteChange(e.target.value)}
+                onChange={(e) => {
+                  handleDailyNoteChange(e.target.value);
+                  autoResizeNote();
+                }}
                 placeholder="Anota ideas rápidas, pendientes o pensamientos de hoy..."
-                aria-label="Nota diaria rápida"
-                className="flex-1 min-h-0 w-full resize-none bg-transparent p-0 text-xs leading-relaxed text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none select-text"
+                aria-label="Nota del día"
+                className="bg-transparent border-l-2 border-[#2E2E33] focus:border-[#FFC20D] pl-3.5 pr-1 py-1 text-xs leading-relaxed text-[#EDEDED] placeholder-[#71717A] outline-none resize-none overflow-hidden min-h-[140px] w-full transition-colors select-text"
               />
-            </section>
-          </div>
+            </div>
+          </section>
         </div>
       )}
 
