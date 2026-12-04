@@ -396,7 +396,7 @@ export function computeHabitsSummary(habits: HabitItem[], refDate = new Date()):
     if (habit.frequencyType === 'times_per_week') {
       const weeklyTarget = Math.min(6, Math.max(1, Math.round(habit.weeklyTargetCount ?? 3)));
       let weekDoneCount = 0;
-      for (let offset = 0; offset <= dayOfWeekMon0; offset++) {
+      for (let offset = 0; offset < 7; offset++) {
         const d = addLocalDays(weekMonday, offset);
         if (isHabitCompletedOnDate(habit, formatHabitDate(d))) {
           weekDoneCount++;
@@ -405,7 +405,7 @@ export function computeHabitsSummary(habits: HabitItem[], refDate = new Date()):
       totalDoneWeek += Math.min(weeklyTarget, weekDoneCount);
       totalExpectedWeek += weeklyTarget;
     } else {
-      for (let offset = 0; offset <= dayOfWeekMon0; offset++) {
+      for (let offset = 0; offset < 7; offset++) {
         const d = addLocalDays(weekMonday, offset);
         const key = formatHabitDate(d);
         const target = isHabitTargetDay(habit, d);

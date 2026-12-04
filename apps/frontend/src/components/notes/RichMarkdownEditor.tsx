@@ -192,6 +192,38 @@ function getCaretOffsetInElement(container: HTMLElement, range: Range): number {
   return prefix.toString().length;
 }
 
+function pruneEmptyNodes(container: HTMLElement): void {
+  const walker = document.createTreeWalker(
+    container,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
+  const toRemove: Node[] = [];
+  let current = walker.nextNode();
+  while (current) {
+    if (current.nodeType === Node.TEXT_NODE) {
+      if ((current.nodeValue ?? '') === '') {
+        toRemove.push(current);
+      }
+    } else if (current.nodeType === Node.ELEMENT_NODE) {
+      const nodeEl = current as HTMLElement;
+      const tag = nodeEl.tagName;
+      if (
+        tag !== 'BR' &&
+        tag !== 'IMG' &&
+        tag !== 'HR' &&
+        cleanStr(nodeEl.textContent ?? '') === '' &&
+        !nodeEl.querySelector('br, img, hr')
+      ) {
+        toRemove.push(nodeEl);
+      }
+    }
+    current = walker.nextNode();
+  }
+  for (const node of toRemove) {
+    node.parentNode?.removeChild(node);
+  }
+}
+
 function createTaskItemElement(checked = false, indent = 0, html = '<br>'): HTMLDivElement {
   const div = document.createElement('div');
   div.setAttribute('data-type', 'task-item');
@@ -1283,6 +1315,17 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
           return;
         }
 
+        // Shift+Enter dentro de blockquote: mantener salto de línea dentro de la cita
+        if (!e.altKey && e.shiftKey && e.key === 'Enter') {
+          const quoteEl = getClosestElement(range.startContainer, el, 'blockquote');
+          if (quoteEl) {
+            e.preventDefault();
+            document.execCommand('insertLineBreak');
+            emitChange();
+            return;
+          }
+        }
+
         // Enter inteligente
         if (!e.altKey && !e.shiftKey && e.key === 'Enter') {
           const preEl = getClosestElement(range.startContainer, el, 'pre');
@@ -1367,12 +1410,56 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
           }
 
           const quoteEl = getClosestElement(range.startContainer, el, 'blockquote');
-          if (quoteEl && range.collapsed && cleanStr(quoteEl.textContent ?? '').trim() === '') {
+          if (quoteEl) {
+            if (!range.collapsed && !quoteEl.contains(range.endContainer)) {
+              return;
+            }
             e.preventDefault();
-            const p = document.createElement('p');
-            p.innerHTML = '<br>';
-            quoteEl.replaceWith(p);
-            placeCaret(p, 0);
+            if (!range.collapsed) {
+              range.deleteContents();
+            }
+
+            if (cleanStr(quoteEl.textContent ?? '').trim() === '' && !quoteEl.querySelector('img, hr')) {
+              const p = document.createElement('p');
+              p.innerHTML = '<br>';
+              quoteEl.replaceWith(p);
+              placeCaret(p, 0);
+              emitChange();
+              return;
+            }
+
+            const splitRange = document.createRange();
+            splitRange.setStart(range.endContainer, range.endOffset);
+            splitRange.setEnd(quoteEl, quoteEl.childNodes.length);
+            const trailingFrag = splitRange.extractContents();
+
+            const nextP = document.createElement('p');
+            nextP.appendChild(trailingFrag);
+            pruneEmptyNodes(nextP);
+
+            const innerBlocks = Array.from(nextP.querySelectorAll('p, div'));
+            innerBlocks.forEach((block, idx) => {
+              if (!block.parentNode) return;
+              if (idx > 0) {
+                block.parentNode.insertBefore(document.createElement('br'), block);
+              }
+              while (block.firstChild) {
+                block.parentNode.insertBefore(block.firstChild, block);
+              }
+              block.parentNode.removeChild(block);
+            });
+
+            if (!cleanStr(nextP.textContent ?? '') && !nextP.querySelector('img, hr')) {
+              nextP.innerHTML = '<br>';
+            }
+
+            pruneEmptyNodes(quoteEl);
+            if (!cleanStr(quoteEl.textContent ?? '') && !quoteEl.querySelector('img, hr')) {
+              quoteEl.innerHTML = '<br>';
+            }
+
+            quoteEl.after(nextP);
+            placeCaretAtStart(nextP);
             emitChange();
             return;
           }
@@ -1542,7 +1629,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
 
         {/* Lienzo editable único WYSIWYG */}
         <div
-          className="flex-1 min-h-0 overflow-y-auto p-4"
+          className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col"
           onClick={(e) => {
             if (e.target === e.currentTarget && editorRef.current) {
               editorRef.current.focus();
@@ -1566,7 +1653,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorHandle, RichMarkd
             onClick={handleClick}
             onKeyUp={refreshFormats}
             onMouseUp={refreshFormats}
-            className="notes-editor min-h-full w-full"
+            className="notes-editor flex-1 w-full"
           />
         </div>
       </div>

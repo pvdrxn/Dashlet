@@ -84,10 +84,10 @@ export function FormatToolbarButton({
   }, [anchor]);
 
   const stateClasses = active
-    ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+    ? 'bg-white/[0.1] text-[#EDEDED]'
     : className?.includes('hover:')
       ? 'text-[#A1A1AA]'
-      : 'text-[#A1A1AA] hover:bg-[#242429] hover:text-[#EDEDED]';
+      : 'text-[#A1A1AA] hover:bg-white/[0.05] hover:text-[#EDEDED]';
 
   return (
     <>
@@ -122,7 +122,7 @@ export function FormatToolbarButton({
             <span className="font-medium text-[#EDEDED]">{label}</span>
             {syntax && <code className="font-mono text-[10px] text-[#A1A1AA]">{syntax}</code>}
             {shortcut && (
-              <kbd className="rounded border border-[#2E2E33] bg-[#1A1A1D] px-1 py-0.5 font-mono text-[10px] text-[#FFC20D]">
+              <kbd className="rounded border border-[#2E2E33] bg-[#1A1A1D] px-1 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
                 {shortcut}
               </kbd>
             )}

@@ -52,6 +52,7 @@ import {
 } from '../../widgets/habit-tracker/habit-streak-utils';
 import { getLiveConfig, subscribeLiveConfig } from '../../widgets/live-config';
 import { PrecisionTimerDial } from '../../components/PrecisionTimerDial';
+import { RollingNumber } from '../../components/RollingNumber';
 import { formatStopwatch, normalizeConfig } from '../../widgets/pomodoro/shared';
 import {
   getPrimaryPomodoroId,
@@ -649,7 +650,8 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
       if (
         data.type !== 'todo_task' &&
         data.type !== 'todo_tab' &&
-        data.type !== 'pomodoro_tab'
+        data.type !== 'pomodoro_tab' &&
+        data.type !== 'habit'
       ) {
         return;
       }
@@ -806,13 +808,28 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
           activeTabId: extracted.activeTabId,
           items: nextActiveItems,
         };
+        handleConfigChange(current.id, 'todo-list', nextConfig);
+        widgetBus.emit('todo:tabs-sync', {
+          widgetId: current.id,
+          activeTabId: extracted.activeTabId,
+          tabs: nextTabs,
+        });
       } else {
+        const nextItems = [...extracted.items, newItem];
         nextConfig = {
           ...current.config,
-          items: [...extracted.items, newItem],
+          items: nextItems,
         };
+        handleConfigChange(current.id, 'todo-list', nextConfig);
+        widgetBus.emit('todo:sync', {
+          widgetId: current.id,
+          title:
+            typeof current.config.title === 'string' && current.config.title.trim()
+              ? current.config.title
+              : 'General',
+          items: nextItems,
+        });
       }
-      handleConfigChange(current.id, 'todo-list', nextConfig);
     });
 
     return () => {
@@ -1318,9 +1335,9 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
               <span>Hábitos hoy</span>
             </div>
             <div className="mt-1 font-mono text-2xl font-bold tracking-tighter tabular-nums text-[#EDEDED] leading-none">
-              {habitsSummary.completedToday}{' '}
+              <RollingNumber value={habitsSummary.completedToday} />{' '}
               <span className="text-base font-medium text-[#71717A]">
-                / {habitsSummary.scheduledToday}
+                / <RollingNumber value={habitsSummary.scheduledToday} />
               </span>
             </div>
             <div className="mt-1.5 flex items-center gap-1">
@@ -1477,9 +1494,10 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     className="inline-flex h-8 items-center gap-1.5 px-1 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
                   >
                     <span className="max-w-[120px] truncate">{activeTodoTabName}</span>
-                    <span className="font-mono text-sm text-[#71717A] tabular-nums">
-                      {pendingTodos.length}
-                    </span>
+                    <RollingNumber
+                      value={pendingTodos.length}
+                      className="font-mono text-sm text-[#71717A]"
+                    />
                     <FiChevronDown
                       size={12}
                       className={`shrink-0 transition-transform duration-150 ${

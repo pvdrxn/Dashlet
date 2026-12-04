@@ -13,7 +13,13 @@ import {
 } from '@widget-master/shared';
 
 const TRASH_RETENTION_DAYS = 30;
-const VALID_TRASH_TYPES: TrashItemType[] = ['todo_task', 'todo_tab', 'pomodoro_tab', 'note'];
+const VALID_TRASH_TYPES: TrashItemType[] = [
+  'todo_task',
+  'todo_tab',
+  'pomodoro_tab',
+  'note',
+  'habit',
+];
 
 @Injectable()
 export class TrashService {
@@ -314,6 +320,50 @@ export class TrashService {
       const restored = this.notesService.restoreNoteFile(filename, content);
       await this.prisma.trashItem.delete({ where: { id } });
       return { id, type, filename: restored.filename };
+    }
+
+    if (type === 'habit') {
+      const widgetId = typeof payload.widgetId === 'string' ? payload.widgetId : undefined;
+      const targetWidget = await this.findActiveWidget(userId, 'habit-tracker', widgetId);
+
+      let config: Record<string, unknown> = {};
+      try {
+        config = JSON.parse(targetWidget.config);
+      } catch {
+        config = {};
+      }
+
+      if (!Array.isArray(config.habits)) {
+        config.habits = [];
+      }
+
+      const habits = config.habits as Record<string, unknown>[];
+      const habitToRestore = (payload.habit && typeof payload.habit === 'object'
+        ? { ...(payload.habit as Record<string, unknown>) }
+        : {
+            id: `habit-${Date.now()}`,
+            name: trash.title,
+            completedDates: [],
+          }) as Record<string, unknown>;
+
+      let finalHabitId =
+        typeof habitToRestore.id === 'string' && habitToRestore.id
+          ? habitToRestore.id
+          : `habit-${Date.now()}`;
+      if (habits.some((h) => h && h.id === finalHabitId)) {
+        finalHabitId = `${finalHabitId}-restored-${Date.now()}`;
+      }
+      habitToRestore.id = finalHabitId;
+
+      habits.push(habitToRestore);
+
+      await this.prisma.widget.update({
+        where: { id: targetWidget.id },
+        data: { config: JSON.stringify(config) },
+      });
+
+      await this.prisma.trashItem.delete({ where: { id } });
+      return { id, type, widgetId: targetWidget.id };
     }
 
     throw new BadRequestException(`Unsupported trash item type: ${type}`);

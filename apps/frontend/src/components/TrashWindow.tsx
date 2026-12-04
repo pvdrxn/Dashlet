@@ -9,6 +9,7 @@ import {
   FiCheckCircle,
   FiFileText,
 } from 'react-icons/fi';
+import { LuFlame } from 'react-icons/lu';
 import type { TrashItemDto } from '@widget-master/shared';
 import {
   fetchTrash,
@@ -24,7 +25,7 @@ interface TrashWindowProps {
   onClose: () => void;
 }
 
-type TrashFilter = 'all' | 'tasks' | 'tabs' | 'notes';
+type TrashFilter = 'all' | 'tasks' | 'habits' | 'tabs' | 'notes';
 
 function isCompletedTodoTask(item: TrashItemDto): boolean {
   if (item.type !== 'todo_task') return false;
@@ -63,6 +64,9 @@ function renderItemIcon(item: TrashItemDto) {
   if (item.type === 'pomodoro_tab') {
     return <FiClock size={16} className="text-[#FFC20D]" />;
   }
+  if (item.type === 'habit') {
+    return <LuFlame size={16} className="text-[#FFC20D]" />;
+  }
   return <FiFileText size={16} className="text-[#A1A1AA]" />;
 }
 
@@ -88,6 +92,13 @@ function renderItemBadge(item: TrashItemDto) {
     return (
       <span className="shrink-0 rounded border border-[#FFC20D]/30 bg-[#FFC20D]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#FFC20D]">
         Tab Pomodoro
+      </span>
+    );
+  }
+  if (item.type === 'habit') {
+    return (
+      <span className="shrink-0 rounded border border-[#FFC20D]/30 bg-[#FFC20D]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#FFC20D]">
+        Hábito
       </span>
     );
   }
@@ -137,6 +148,7 @@ export function TrashWindow({ onClose }: TrashWindowProps) {
     () => ({
       all: items.length,
       tasks: items.filter((i) => i.type === 'todo_task').length,
+      habits: items.filter((i) => i.type === 'habit').length,
       tabs: items.filter((i) => i.type === 'todo_tab' || i.type === 'pomodoro_tab').length,
       notes: items.filter((i) => i.type === 'note').length,
     }),
@@ -146,6 +158,7 @@ export function TrashWindow({ onClose }: TrashWindowProps) {
   const filteredItems = useMemo(() => {
     if (filter === 'all') return items;
     if (filter === 'tasks') return items.filter((i) => i.type === 'todo_task');
+    if (filter === 'habits') return items.filter((i) => i.type === 'habit');
     if (filter === 'tabs') {
       return items.filter((i) => i.type === 'todo_tab' || i.type === 'pomodoro_tab');
     }
@@ -216,6 +229,7 @@ export function TrashWindow({ onClose }: TrashWindowProps) {
   const filterTabs: { key: TrashFilter; label: string; count: number }[] = [
     { key: 'all', label: 'Todos', count: counts.all },
     { key: 'tasks', label: 'Tareas', count: counts.tasks },
+    { key: 'habits', label: 'Hábitos', count: counts.habits },
     { key: 'tabs', label: 'Tabs', count: counts.tabs },
     { key: 'notes', label: 'Notas', count: counts.notes },
   ];

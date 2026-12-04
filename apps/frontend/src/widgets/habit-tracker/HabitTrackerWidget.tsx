@@ -10,10 +10,12 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, rectSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import * as trashApi from '../../api/trash';
 import { widgetBus } from '../widget-bus';
 import {
   type HabitItem,
   computeHabitStreak,
+  formatFrequencyLabel,
   formatHabitDate,
   isHabitCompletedOnDate,
   syncCompletedDatesForDate,
@@ -417,7 +419,18 @@ export const HabitTrackerWidget = memo(function HabitTrackerWidget({
 
   const removeHabit = useCallback(
     (id: string) => {
+      const target = habits.find((h) => h.id === id);
       commitHabits(habits.filter((h) => h.id !== id));
+      if (target) {
+        void trashApi
+          .createTrashItem({
+            type: 'habit',
+            title: target.name,
+            subtitle: formatFrequencyLabel(target),
+            payload: { habit: target },
+          })
+          .catch(() => {});
+      }
     },
     [habits, commitHabits],
   );

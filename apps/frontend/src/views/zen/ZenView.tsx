@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,9 +14,11 @@ import {
   FiCheckSquare,
   FiChevronDown,
   FiChevronRight,
+  FiEdit2,
   FiFileText,
   FiPlus,
   FiSkipForward,
+  FiTrash2,
   FiX,
 } from 'react-icons/fi';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -29,6 +32,7 @@ import {
   updateNote,
 } from '../../api/notes';
 import { PrecisionTimerDial } from '../../components/PrecisionTimerDial';
+import { RollingNumber } from '../../components/RollingNumber';
 import { RichMarkdownEditor } from '../../components/notes/RichMarkdownEditor';
 import { getLiveConfig, subscribeLiveConfig } from '../../widgets/live-config';
 import {
@@ -49,6 +53,7 @@ import {
 import {
   estimatedMinutesOf,
   quickAddTodoFallback,
+  removeTodoFromWidget,
   type TodoItem,
   type TodoTab,
 } from '../../widgets/todo-list/todo-utils';
@@ -143,12 +148,91 @@ export function ZenView() {
   const [todoTabMenuOpen, setTodoTabMenuOpen] = useState(false);
   const todoTabMenuRef = useRef<HTMLDivElement>(null);
 
-  // Toggle panel derecho: To-Do vs Notas
+  // Estado espejo vía widgetBus por si aún no existe config vivo registrado
+  const [busLinkedTask, setBusLinkedTask] = useState<{ id: string; name: string } | null>(null);
+  const [busTickInfo, setBusTickInfo] = useState<{ remaining?: number; elapsed?: number } | null>(
+    null,
+  );
+
+  // Suscripción al estado vivo del Pomodoro
+  const liveRawConfig = useSyncExternalStore(
+    subscribeLiveConfig,
+    useCallback(() => (pomoWidgetId ? getLiveConfig(pomoWidgetId) : null), [pomoWidgetId]),
+  );
+
+  const timerCfg = useMemo(() => normalizeConfig(liveRawConfig ?? {}), [liveRawConfig]);
+  const linkedTaskId = timerCfg.linkedTaskId ?? busLinkedTask?.id;
+
+  const techniqueRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [indicatorStyle, setIndicatorStyle] = useState<{ left: number; width: number; opacity: number }>({ left: 0, width: 0, opacity: 0 });
+
+  const panelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [panelIndicatorStyle, setPanelIndicatorStyle] = useState<{ left: number; width: number; opacity: number }>({ left: 0, width: 0, opacity: 0 });
   const [panelMode, setPanelMode] = useState<'todo' | 'notes'>('todo');
+
+  useLayoutEffect(() => {
+    if (linkedTaskId) {
+      setIndicatorStyle((s) => ({ ...s, opacity: 0 }));
+      return;
+    }
+    const btn = techniqueRefs.current[timerCfg.technique];
+    if (btn) {
+      setIndicatorStyle({
+        left: btn.offsetLeft,
+        width: btn.offsetWidth,
+        opacity: 1,
+      });
+    }
+  }, [timerCfg.technique, linkedTaskId]);
+
+  useLayoutEffect(() => {
+    const btn = panelRefs.current[panelMode];
+    if (btn) {
+      setPanelIndicatorStyle({
+        left: btn.offsetLeft,
+        width: btn.offsetWidth,
+        opacity: 1,
+      });
+    }
+  }, [panelMode]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (!linkedTaskId) {
+        const btn = techniqueRefs.current[timerCfg.technique];
+        if (btn) {
+          setIndicatorStyle({
+            left: btn.offsetLeft,
+            width: btn.offsetWidth,
+            opacity: 1,
+          });
+        }
+      }
+      const pBtn = panelRefs.current[panelMode];
+      if (pBtn) {
+        setPanelIndicatorStyle({
+          left: pBtn.offsetLeft,
+          width: pBtn.offsetWidth,
+          opacity: 1,
+        });
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [timerCfg.technique, linkedTaskId, panelMode]);
+
+
+
+
+
+  // Toggle panel derecho: To-Do vs Notas
   const [notesList, setNotesList] = useState<NoteFileDto[]>([]);
   const [selectedNoteFilename, setSelectedNoteFilename] = useState<string>('');
   const [noteMenuOpen, setNoteMenuOpen] = useState(false);
   const noteMenuRef = useRef<HTMLDivElement>(null);
+  const [editingNoteFilename, setEditingNoteFilename] = useState<string | null>(null);
+  const [editingNoteTitle, setEditingNoteTitle] = useState('');
+  const editingNoteInputRef = useRef<HTMLInputElement>(null);
   const [noteContent, setNoteContent] = useState<string>('');
   const [noteLoading, setNoteLoading] = useState<boolean>(false);
   const [noteSaveStatus, setNoteSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -162,12 +246,14 @@ export function ZenView() {
       }
       if (noteMenuOpen && !noteMenuRef.current?.contains(target)) {
         setNoteMenuOpen(false);
+        setEditingNoteFilename(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setTodoTabMenuOpen(false);
         setNoteMenuOpen(false);
+        setEditingNoteFilename(null);
       }
     };
     window.addEventListener('mousedown', onMouseDown);
@@ -185,19 +271,9 @@ export function ZenView() {
   selectedNoteRef.current = selectedNoteFilename;
   noteContentRef.current = noteContent;
 
-  // Estado espejo vía widgetBus por si aún no existe config vivo registrado
-  const [busLinkedTask, setBusLinkedTask] = useState<{ id: string; name: string } | null>(null);
-  const [busTickInfo, setBusTickInfo] = useState<{ remaining?: number; elapsed?: number } | null>(
-    null,
-  );
 
-  // Suscripción al estado vivo del Pomodoro
-  const liveRawConfig = useSyncExternalStore(
-    subscribeLiveConfig,
-    useCallback(() => (pomoWidgetId ? getLiveConfig(pomoWidgetId) : null), [pomoWidgetId]),
-  );
 
-  const timerCfg = useMemo(() => normalizeConfig(liveRawConfig ?? {}), [liveRawConfig]);
+
 
   // Carga inicial de widgets + descubrimiento del Pomodoro si montó después
   const loadInitialWidgets = useCallback(async () => {
@@ -398,7 +474,6 @@ export function ZenView() {
       ? Math.max(0, Math.min(100, ((totalPhaseSeconds - displaySeconds) / totalPhaseSeconds) * 100))
       : 0;
 
-  const linkedTaskId = timerCfg.linkedTaskId ?? busLinkedTask?.id;
   const linkedTaskName = timerCfg.linkedTaskName ?? busLinkedTask?.name;
 
   const resolvePomoId = useCallback((): string | null => {
@@ -481,6 +556,29 @@ export function ZenView() {
     if (!linkedTaskId) return;
     handleToggleTask(linkedTaskId);
   }, [linkedTaskId, handleToggleTask]);
+
+  const handleDeleteTask = useCallback(
+    (todoId: string) => {
+      setTodoTabs((prev) => {
+        const nextTabs = prev.map((tab) => ({
+          ...tab,
+          items: tab.items
+            .filter((item) => item.id !== todoId)
+            .map((item) => (item.parentId === todoId ? { ...item, parentId: undefined } : item)),
+        }));
+        const activeId = selectedTabId || nextTabs[0]?.id || 'default';
+        widgetBus.emit('todo:tabs-sync', {
+          widgetId: 'zen',
+          activeTabId: activeId,
+          tabs: nextTabs,
+        });
+        return nextTabs;
+      });
+      void removeTodoFromWidget(todoId);
+      widgetBus.emit('task:deleted', { taskId: todoId });
+    },
+    [selectedTabId],
+  );
 
   const handleFocusTask = useCallback(
     (item: TodoItem) => {
@@ -622,6 +720,45 @@ export function ZenView() {
     }
   }, [flushPendingNoteSave, loadNotesList]);
 
+  useEffect(() => {
+    if (!editingNoteFilename) return;
+    const frameId = requestAnimationFrame(() => {
+      editingNoteInputRef.current?.focus();
+      editingNoteInputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [editingNoteFilename]);
+
+  const handleRenameNote = useCallback(
+    async (filename: string) => {
+      const trimmed = editingNoteTitle.trim();
+      const currentTitle = filename.replace(/\.(md|txt)$/i, '');
+      setEditingNoteFilename(null);
+      if (!trimmed || trimmed === currentTitle) return;
+
+      if (filename === selectedNoteFilename) {
+        await flushPendingNoteSave();
+      }
+      try {
+        const updated = await updateNote(filename, { title: trimmed });
+        setNotesList((prev) =>
+          prev.map((n) =>
+            n.filename === filename
+              ? { ...n, id: updated.id, filename: updated.filename, title: trimmed, updatedAt: updated.updatedAt }
+              : n,
+          ),
+        );
+        if (selectedNoteFilename === filename) {
+          setSelectedNoteFilename(updated.filename);
+        }
+        widgetBus.emit('notes:changed', { filename: updated.filename });
+      } catch {
+        // Silencioso
+      }
+    },
+    [editingNoteTitle, selectedNoteFilename, flushPendingNoteSave],
+  );
+
   const selectedNoteTitle = useMemo(
     () => (selectedNoteFilename ? selectedNoteFilename.replace(/\.(md|txt)$/i, '') : ''),
     [selectedNoteFilename],
@@ -653,24 +790,36 @@ export function ZenView() {
           </div>
 
           {/* Selector de técnica */}
-          <div className="mb-6 flex w-full max-w-xs items-center gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] p-1">
+          <div className="relative mb-6 flex w-full max-w-sm items-center justify-center gap-6 pb-2">
             {TECHNIQUE_KEYS.map((tech) => {
               const isActive = !linkedTaskId && timerCfg.technique === tech;
               return (
                 <button
                   key={tech}
+                  ref={(el) => {
+                    techniqueRefs.current[tech] = el;
+                  }}
                   type="button"
                   onClick={() => handleSelectTechnique(tech)}
-                  className={`min-w-0 flex-1 truncate rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-white/[0.08] text-[#EDEDED] font-semibold'
-                      : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
+                  className={`relative pb-2 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    isActive ? 'text-[#EDEDED]' : 'text-[#71717A] hover:text-[#A1A1AA]'
                   }`}
                 >
                   {TECHNIQUES[tech].label}
                 </button>
               );
             })}
+            <span
+              aria-hidden="true"
+              className={`absolute bottom-0 h-[1.5px] rounded-full pointer-events-none transition-[left,width,background-color,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                isRunningWork ? 'bg-[#FFC20D]' : 'bg-[#EDEDED]'
+              }`}
+              style={{
+                left: `${indicatorStyle.left}px`,
+                width: `${indicatorStyle.width}px`,
+                opacity: indicatorStyle.opacity,
+              }}
+            />
           </div>
 
           {/* Dial radial de precisión */}
@@ -772,43 +921,58 @@ export function ZenView() {
         <aside className="flex flex-col min-w-0 lg:pl-10 py-2 min-h-[400px]">
           {/* Cabecera con toggle To-Do / Notas y selector */}
           <div className="flex shrink-0 items-center justify-between gap-2 pb-3 select-none">
-            <div
-              role="tablist"
-              aria-label="Cambiar panel entre To-Do y Notas"
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] p-0.5"
+          <div
+            role="tablist"
+            aria-label="Cambiar panel entre To-Do y Notas"
+            className="relative inline-flex shrink-0 items-center gap-4 select-none"
+          >
+            <button
+              ref={(el) => {
+                panelRefs.current['todo'] = el;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={panelMode === 'todo'}
+              onClick={() => setPanelMode('todo')}
+              className={`relative flex items-center gap-1.5 pb-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                panelMode === 'todo'
+                  ? 'text-[#EDEDED]'
+                  : 'text-[#71717A] hover:text-[#A1A1AA]'
+              }`}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={panelMode === 'todo'}
-                onClick={() => setPanelMode('todo')}
-                className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                  panelMode === 'todo'
-                    ? 'bg-white/[0.08] text-[#EDEDED] font-semibold'
-                    : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
-                }`}
-              >
-                <FiCheckSquare size={12} />
-                <span>To-Do</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={panelMode === 'notes'}
-                onClick={() => {
-                  setPanelMode('notes');
-                  if (notesList.length === 0) void loadNotesList();
-                }}
-                className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                  panelMode === 'notes'
-                    ? 'bg-white/[0.08] text-[#EDEDED] font-semibold'
-                    : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
-                }`}
-              >
-                <FiFileText size={12} />
-                <span>Notas</span>
-              </button>
-            </div>
+              <FiCheckSquare size={12} />
+              <span>To-Do</span>
+            </button>
+            <button
+              ref={(el) => {
+                panelRefs.current['notes'] = el;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={panelMode === 'notes'}
+              onClick={() => {
+                setPanelMode('notes');
+                if (notesList.length === 0) void loadNotesList();
+              }}
+              className={`relative flex items-center gap-1.5 pb-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                panelMode === 'notes'
+                  ? 'text-[#EDEDED]'
+                  : 'text-[#71717A] hover:text-[#A1A1AA]'
+              }`}
+            >
+              <FiFileText size={12} />
+              <span>Notas</span>
+            </button>
+            <span
+              aria-hidden="true"
+              className="absolute bottom-0 h-[1.5px] rounded-full pointer-events-none bg-[#EDEDED] transition-[left,width,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{
+                left: `${panelIndicatorStyle.left}px`,
+                width: `${panelIndicatorStyle.width}px`,
+                opacity: panelIndicatorStyle.opacity,
+              }}
+            />
+          </div>
 
             {panelMode === 'todo' ? (
               <div className="flex min-w-0 items-center">
@@ -823,9 +987,10 @@ export function ZenView() {
                       className="inline-flex h-8 items-center gap-1.5 px-1 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
                     >
                       <span className="max-w-[120px] truncate">{activeTab?.name ?? 'Lista'}</span>
-                      <span className="font-mono text-sm text-[#71717A] tabular-nums">
-                        {pendingItems.length}
-                      </span>
+                      <RollingNumber
+                        value={pendingItems.length}
+                        className="font-mono text-sm text-[#71717A]"
+                      />
                       <FiChevronDown
                         size={12}
                         className={`shrink-0 transition-transform duration-150 ${
@@ -885,14 +1050,18 @@ export function ZenView() {
                       aria-haspopup="listbox"
                       aria-expanded={noteMenuOpen}
                       aria-label="Seleccionar nota"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.04] hover:bg-white/[0.07] px-2.5 text-xs font-medium text-[#EDEDED] transition-colors cursor-pointer"
+                      className="inline-flex h-8 items-center gap-1.5 px-1 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
                     >
                       <span className="max-w-[140px] truncate">
                         {selectedNoteTitle || 'Seleccionar nota'}
                       </span>
+                      <RollingNumber
+                        value={notesList.length}
+                        className="font-mono text-sm text-[#71717A]"
+                      />
                       <FiChevronDown
                         size={12}
-                        className={`shrink-0 text-[#A1A1AA] transition-transform duration-150 ${
+                        className={`shrink-0 transition-transform duration-150 ${
                           noteMenuOpen ? 'rotate-180' : ''
                         }`}
                       />
@@ -906,27 +1075,68 @@ export function ZenView() {
                       >
                         {notesList.map((note) => {
                           const isSelected = note.filename === selectedNoteFilename;
+                          const isEditing = editingNoteFilename === note.filename;
                           const label = note.filename.replace(/\.(md|txt)$/i, '');
                           return (
-                            <button
+                            <div
                               key={note.filename}
-                              type="button"
                               role="option"
                               aria-selected={isSelected}
                               onClick={() => {
+                                if (isEditing) return;
                                 setNoteMenuOpen(false);
                                 void handleSelectNote(note.filename);
                               }}
-                              className={`relative flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                              className={`group relative flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
                                 isSelected
                                   ? 'bg-white/[0.08] text-[#EDEDED] font-medium'
                                   : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
                               }`}
                             >
                               <span aria-hidden="true" className="hover-glow-border" />
-                              <span className="truncate">{label}</span>
-                              {isSelected && <FiCheck size={12} className="shrink-0" />}
-                            </button>
+                              {isEditing ? (
+                                <input
+                                  ref={editingNoteInputRef}
+                                  type="text"
+                                  value={editingNoteTitle}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => setEditingNoteTitle(e.target.value)}
+                                  onBlur={() => void handleRenameNote(note.filename)}
+                                  onKeyDown={(e) => {
+                                    e.stopPropagation();
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      void handleRenameNote(note.filename);
+                                    } else if (e.key === 'Escape') {
+                                      e.preventDefault();
+                                      setEditingNoteFilename(null);
+                                    }
+                                  }}
+                                  aria-label="Nuevo nombre de la nota"
+                                  className="min-w-0 flex-1 rounded border border-[#FFC20D]/50 bg-[#111112] px-1.5 py-0.5 text-xs text-[#EDEDED] outline-none"
+                                />
+                              ) : (
+                                <>
+                                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                                  <span className="flex shrink-0 items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingNoteFilename(note.filename);
+                                        setEditingNoteTitle(label);
+                                      }}
+                                      title="Cambiar nombre"
+                                      aria-label={`Cambiar nombre de ${label}`}
+                                      className="flex h-5 w-5 items-center justify-center rounded text-[#A1A1AA] opacity-0 group-hover:opacity-100 hover:bg-white/[0.08] hover:text-[#FFC20D] transition-all cursor-pointer"
+                                    >
+                                      <FiEdit2 size={11} />
+                                    </button>
+                                    {isSelected && <FiCheck size={12} className="shrink-0" />}
+                                  </span>
+                                </>
+                              )}
+                            </div>
                           );
                         })}
                       </div>
@@ -1145,6 +1355,19 @@ export function ZenView() {
                             {item.urgency === 1 ? '!' : item.urgency === 2 ? '!!' : item.urgency === 3 ? '!!!' : '--'}
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTask(item.id)}
+                          title="Eliminar tarea"
+                          aria-label={`Eliminar ${item.text}`}
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-all cursor-pointer ${
+                            isFocused
+                              ? 'text-[#111112]/70 hover:text-[#111112] hover:bg-[#111112]/10'
+                              : 'text-[#A1A1AA] hover:bg-red-500/15 hover:text-red-400'
+                          }`}
+                        >
+                          <FiTrash2 size={11} />
+                        </button>
                       </div>
                     );
                   })
@@ -1227,7 +1450,7 @@ export function ZenView() {
                 </div>
               ) : (
                 <>
-                  <div className="flex-1 min-h-0 overflow-y-auto border-l-2 border-[#2E2E33] focus-within:border-[#FFC20D] pl-3.5 pr-1 py-1 transition-colors select-text">
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden border-l-2 border-[#2E2E33] focus-within:border-[#FFC20D] pl-3.5 pr-1 transition-colors select-text">
                     <RichMarkdownEditor
                       noteKey={selectedNoteFilename}
                       content={noteContent}
@@ -1235,7 +1458,7 @@ export function ZenView() {
                       onChange={handleNoteContentChange}
                     />
                   </div>
-                  <div className="relative mt-3 pt-2.5 flex shrink-0 items-center justify-between gap-2 text-[11px] text-[#71717A]">
+                  <div className="relative mt-3 pt-2.5 flex shrink-0 items-center gap-2 text-[11px] text-[#71717A] min-h-[26px]">
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-white/[0.05] overflow-hidden"
@@ -1246,9 +1469,6 @@ export function ZenView() {
                         style={GLOW_DIVIDER_STYLE}
                       />
                     </div>
-                    <span className="truncate font-mono text-[11px] text-[#A1A1AA]">
-                      {selectedNoteTitle}
-                    </span>
                     <span className="shrink-0 text-[10px] text-[#71717A]">
                       {noteSaveStatus === 'saving'
                         ? 'Guardando...'

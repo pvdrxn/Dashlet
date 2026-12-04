@@ -4,7 +4,10 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
+  type CSSProperties,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   FiAlertTriangle,
@@ -12,6 +15,7 @@ import {
   FiCheck,
   FiClock,
   FiEdit2,
+  FiMinus,
   FiPlay,
   FiPlus,
   FiTrash2,
@@ -19,8 +23,12 @@ import {
 } from 'react-icons/fi';
 import { LuFlame } from 'react-icons/lu';
 import * as calendarApi from '../../api/calendar';
+import * as trashApi from '../../api/trash';
 import * as widgetsApi from '../../api/widgets';
+import { RollingNumber } from '../../components/RollingNumber';
 import { widgetBus } from '../../widgets/widget-bus';
+import { getLiveConfig, subscribeLiveConfig } from '../../widgets/live-config';
+import { normalizeConfig } from '../../widgets/pomodoro/shared';
 import { getPrimaryPomodoroId, startFocusSession } from '../../widgets/pomodoro/timer';
 import {
   type HabitFrequencyType,
@@ -157,9 +165,67 @@ function createInitialFormState(habit?: HabitItem): HabitFormState {
   };
 }
 
+const GLOW_DIVIDER_STYLE: CSSProperties = {
+  opacity: 'var(--glow-opacity, 0)',
+  backgroundImage:
+    'radial-gradient(180px circle at var(--mx, -999px) var(--my, -999px), rgba(255, 194, 13, 0.85), transparent 70%)',
+  filter: 'drop-shadow(0 0 3px rgba(255, 194, 13, 0.45))',
+};
+
 export function HabitsView() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const handlePointerMove = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    const x = e.clientX;
+    const y = e.clientY;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const root = containerRef.current;
+      if (!root) return;
+      root.style.setProperty('--glow-opacity', '1');
+      const targets = root.querySelectorAll<HTMLElement>('[data-glow-divider], .hover-glow-border');
+      for (const el of targets) {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty('--mx', `${x - rect.left}px`);
+        el.style.setProperty('--my', `${y - rect.top}px`);
+      }
+    });
+  }, []);
+
+  const handlePointerLeave = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const el = containerRef.current;
+    if (el) el.style.setProperty('--glow-opacity', '0');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
   const [habits, setHabits] = useState<HabitItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pomoWidgetId, setPomoWidgetId] = useState<string | null>(() => getPrimaryPomodoroId());
+  const [busFocusHabitId, setBusFocusHabitId] = useState<string | undefined>(undefined);
+
+  const livePomoRaw = useSyncExternalStore(
+    subscribeLiveConfig,
+    useCallback(() => (pomoWidgetId ? getLiveConfig(pomoWidgetId) : null), [pomoWidgetId]),
+  );
+
+  const liveTimerCfg = useMemo(() => normalizeConfig(livePomoRaw ?? {}), [livePomoRaw]);
+  const activeFocusHabitId = livePomoRaw
+    ? liveTimerCfg.state === 'running' &&
+      (liveTimerCfg.technique === 'countup' || liveTimerCfg.phase !== 'break')
+      ? liveTimerCfg.linkedTaskId
+      : undefined
+    : busFocusHabitId;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [formState, setFormState] = useState<HabitFormState>(() => createInitialFormState());
@@ -179,6 +245,16 @@ export function HabitsView() {
 
   const todayStr = formatHabitDate(new Date());
   const summary = useMemo(() => computeHabitsSummary(habits), [habits]);
+  const weeklyScale =
+    summary.weeklyRatePercent <= 0
+      ? { text: 'text-[#71717A]', bar: 'bg-white/[0.05]' }
+      : summary.weeklyRatePercent <= 25
+        ? { text: 'text-[#FFC20D]/20', bar: 'bg-[#FFC20D]/20' }
+        : summary.weeklyRatePercent <= 50
+          ? { text: 'text-[#FFC20D]/40', bar: 'bg-[#FFC20D]/40' }
+          : summary.weeklyRatePercent < 100
+            ? { text: 'text-[#FFC20D]/70', bar: 'bg-[#FFC20D]/70' }
+            : { text: 'text-[#FFC20D]/95', bar: 'bg-[#FFC20D]/95' };
 
   // Construye la matriz de semanas para todo el año actual (1 de enero a 31 de diciembre)
   const getHabitGrid = useCallback(
@@ -275,6 +351,14 @@ export function HabitsView() {
           if (cancelled) return;
         }
 
+        const primaryPomo = getPrimaryPomodoroId();
+        if (primaryPomo) {
+          setPomoWidgetId(primaryPomo);
+        } else {
+          const pomoWidget = list.find((w) => w.type === 'pomodoro' && !w.deletedAt);
+          if (pomoWidget) setPomoWidgetId(pomoWidget.id);
+        }
+
         widgetIdRef.current = widget.id;
         widgetConfigRef.current = { ...(widget.config ?? {}) };
         const rawHabits = Array.isArray(widget.config?.habits)
@@ -294,9 +378,9 @@ export function HabitsView() {
     };
   }, []);
 
-  // Escuchar cambios provenientes del HabitTrackerWidget en el Dashboard
+  // Escuchar cambios provenientes del HabitTrackerWidget en el Dashboard o restauraciones de Papelera
   useEffect(() => {
-    const off = widgetBus.on('habits:changed', (data) => {
+    const offChanged = widgetBus.on('habits:changed', (data) => {
       if (data.source !== 'dashboard') return;
       widgetConfigRef.current = {
         ...widgetConfigRef.current,
@@ -304,7 +388,57 @@ export function HabitsView() {
       };
       setHabits(data.habits);
     });
-    return () => off();
+    const offRestored = widgetBus.on('trash:restored', (data) => {
+      if (data.type !== 'habit') return;
+      void widgetsApi
+        .fetchWidgets()
+        .then((list) => {
+          const widget =
+            (data.widgetId
+              ? list.find((w) => w.id === data.widgetId && !w.deletedAt)
+              : undefined) ?? list.find((w) => w.type === 'habit-tracker' && !w.deletedAt);
+          if (!widget) return;
+          widgetIdRef.current = widget.id;
+          widgetConfigRef.current = { ...(widget.config ?? {}) };
+          const rawHabits = Array.isArray(widget.config?.habits)
+            ? (widget.config.habits as HabitItem[])
+            : [];
+          setHabits(rawHabits);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      offChanged();
+      offRestored();
+    };
+  }, []);
+
+  // Sincronizar estado de foco en vivo si no hay store vivo aún o cambia la sesión
+  useEffect(() => {
+    const offStart = widgetBus.on('timer:start', (data) => {
+      setBusFocusHabitId(data.taskId);
+      const primary = getPrimaryPomodoroId();
+      if (primary) setPomoWidgetId((prev) => prev ?? primary);
+    });
+    const offPause = widgetBus.on('timer:pause', () => {
+      setBusFocusHabitId(undefined);
+    });
+    const offComplete = widgetBus.on('timer:complete', () => {
+      setBusFocusHabitId(undefined);
+    });
+    const offReset = widgetBus.on('timer:reset', () => {
+      setBusFocusHabitId(undefined);
+    });
+    const offDeselect = widgetBus.on('task:deselect', () => {
+      setBusFocusHabitId(undefined);
+    });
+    return () => {
+      offStart();
+      offPause();
+      offComplete();
+      offReset();
+      offDeselect();
+    };
   }, []);
 
   const persistHabits = useCallback(async (nextHabits: HabitItem[]) => {
@@ -403,9 +537,11 @@ export function HabitsView() {
   };
 
   const logTodayValue = (habitId: string, rawVal: number) => {
-    const safeVal = Number.isFinite(rawVal) && rawVal > 0 ? rawVal : 0;
     const nextHabits = habits.map((h) => {
       if (h.id !== habitId) return h;
+      const target = Math.max(1, h.targetValue ?? 1);
+      const safeVal =
+        Number.isFinite(rawVal) && rawVal > 0 ? Math.min(target, Math.floor(rawVal)) : 0;
       const newCompletions = { ...h.completions, [todayStr]: safeVal };
       if (safeVal === 0) delete newCompletions[todayStr];
       const newCompletedDates = syncCompletedDatesForDate(h, todayStr, newCompletions);
@@ -415,13 +551,32 @@ export function HabitsView() {
   };
 
   const incrementTodayValue = (habit: HabitItem) => {
+    const target = Math.max(1, habit.targetValue ?? 1);
     const current = habit.completions?.[todayStr] ?? 0;
-    logTodayValue(habit.id, current + 1);
+    const nextVal = current >= target ? 0 : Math.min(target, current + 1);
+    logTodayValue(habit.id, nextVal);
+  };
+
+  const decrementTodayValue = (habit: HabitItem) => {
+    const current = habit.completions?.[todayStr] ?? 0;
+    if (current <= 0) return;
+    logTodayValue(habit.id, current - 1);
   };
 
   const deleteHabit = (habit: HabitItem) => {
     const nextHabits = habits.filter((h) => h.id !== habit.id);
     void persistHabits(nextHabits);
+    void trashApi
+      .createTrashItem({
+        type: 'habit',
+        title: habit.name,
+        subtitle: formatFrequencyLabel(habit),
+        payload: {
+          widgetId: widgetIdRef.current ?? undefined,
+          habit,
+        },
+      })
+      .catch(() => {});
     widgetBus.emit('toast:show', {
       title: 'Hábito eliminado',
       body: habit.name,
@@ -471,6 +626,7 @@ export function HabitsView() {
   const handleStartFocus = (habit: HabitItem) => {
     const primaryPomoId = getPrimaryPomodoroId();
     if (primaryPomoId) {
+      setPomoWidgetId((prev) => prev ?? primaryPomoId);
       startFocusSession(primaryPomoId, {
         taskId: habit.id,
         taskName: habit.name,
@@ -582,14 +738,20 @@ export function HabitsView() {
   };
 
   return (
-    <div className="flex h-full w-full overflow-y-auto bg-[#111112] text-[#EDEDED] font-sans pl-6 pr-6 sm:pl-10 sm:pr-10">
+    <div
+      ref={containerRef}
+      onMouseMove={handlePointerMove}
+      onMouseLeave={handlePointerLeave}
+      style={{ '--mx': '-999px', '--my': '-999px', '--glow-opacity': '0' } as CSSProperties}
+      className="flex h-full w-full overflow-y-auto bg-[#111112] text-[#EDEDED] font-sans pl-6 pr-6 sm:pl-10 sm:pr-10 select-none"
+    >
       <div className="mx-auto flex w-full max-w-[1560px] flex-col gap-6 py-8">
         {/* A. Cabecera (Flush sobre #111112) */}
-        <header className="flex flex-col gap-4 border-b border-white/[0.04] pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <header className="flex flex-col gap-4 pb-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <LuFlame size={20} className="shrink-0 text-[#FFC20D]" />
-              <h1 className="text-lg font-semibold tracking-tight text-[#F4F4F5]">
+              <LuFlame size={20} className="shrink-0 text-[#A1A1AA]" />
+              <h1 className="text-xl font-semibold tracking-tight text-[#F4F4F5]">
                 Hábitos y Constancia
               </h1>
             </div>
@@ -601,34 +763,70 @@ export function HabitsView() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#FFC20D] px-4 py-2.5 text-xs font-semibold text-[#111112] shadow-[0_0_16px_rgba(255,194,13,0.2)] hover:bg-[#E6AD05] transition-colors cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded border border-white/[0.08] bg-white/[0.07] px-4 py-2 text-xs font-semibold text-[#EDEDED] hover:bg-white/[0.12] transition-colors cursor-pointer"
           >
             <FiPlus size={15} />
             <span>Nuevo Hábito</span>
           </button>
         </header>
 
+        {/* Divider horizontal del header con glow radial */}
+        <div
+          aria-hidden="true"
+          className="relative h-px w-full bg-white/[0.05] overflow-hidden shrink-0"
+        >
+          <span
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            data-glow-divider=""
+            style={GLOW_DIVIDER_STYLE}
+          />
+        </div>
+
         {/* Métricas resumen (Flush sobre #111112) */}
         <section
           aria-label="Resumen de hábitos"
-          className="grid grid-cols-1 divide-y divide-white/[0.06] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+          className="grid grid-cols-1 gap-y-4 sm:grid-cols-3 sm:gap-y-0"
         >
-          <div className="py-2 sm:pr-6">
-            <p className="text-[11px] font-medium text-[#A1A1AA]">Completados hoy</p>
+          <div className="py-1 sm:pr-6">
+            <p className="text-[11px] font-medium text-[#71717A]">Completados hoy</p>
             <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tabular-nums text-[#EDEDED]">
-                {summary.completedToday} / {summary.scheduledToday}
+              <span className="font-mono text-2xl font-bold tracking-tighter tabular-nums text-[#EDEDED] leading-none">
+                <RollingNumber value={summary.completedToday} />{' '}
+                <span className="text-base font-medium text-[#71717A]">
+                  / <RollingNumber value={summary.scheduledToday} />
+                </span>
               </span>
               <span className="text-xs text-[#A1A1AA]">programados</span>
             </div>
           </div>
 
-          <div className="py-2 sm:px-6">
-            <p className="text-[11px] font-medium text-[#A1A1AA]">Racha récord / promedio</p>
+          <div className="relative py-1 sm:px-6">
+            <div
+              aria-hidden="true"
+              className="hidden sm:block pointer-events-none absolute left-0 top-0 bottom-0 w-px bg-white/[0.06]"
+            >
+              <span
+                className="absolute inset-0 transition-opacity duration-300"
+                data-glow-divider=""
+                style={GLOW_DIVIDER_STYLE}
+              />
+            </div>
+            <p className="text-[11px] font-medium text-[#71717A]">Racha récord / promedio</p>
             <div className="mt-1.5 flex items-center gap-2">
-              <LuFlame size={18} className="shrink-0 text-[#FFC20D]" />
-              <span className="font-mono text-2xl font-bold tracking-tighter tabular-nums text-[#FFC20D]">
-                {summary.bestStreak}
+              <LuFlame
+                size={18}
+                className={
+                  summary.bestStreak > 0
+                    ? 'shrink-0 text-[#FFC20D]'
+                    : 'shrink-0 text-[#71717A]'
+                }
+              />
+              <span
+                className={`font-mono text-2xl font-bold tracking-tighter tabular-nums leading-none ${
+                  summary.bestStreak > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]'
+                }`}
+              >
+                <RollingNumber value={summary.bestStreak} />
               </span>
               <span className="truncate text-xs text-[#A1A1AA]">
                 {summary.bestHabitName
@@ -638,30 +836,55 @@ export function HabitsView() {
             </div>
           </div>
 
-          <div className="py-2 sm:pl-6">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-[#A1A1AA]">Cumplimiento esta semana</p>
-              <span className="text-xs font-semibold tabular-nums text-[#FFC20D]">
-                {summary.weeklyRatePercent}%
-              </span>
-            </div>
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-              <div
-                className="h-full rounded-full bg-[#FFC20D] transition-all duration-300"
-                style={{ width: `${summary.weeklyRatePercent}%` }}
+          <div className="relative py-1 sm:pl-6">
+            <div
+              aria-hidden="true"
+              className="hidden sm:block pointer-events-none absolute left-0 top-0 bottom-0 w-px bg-white/[0.06]"
+            >
+              <span
+                className="absolute inset-0 transition-opacity duration-300"
+                data-glow-divider=""
+                style={GLOW_DIVIDER_STYLE}
               />
+            </div>
+            <p className="text-[11px] font-medium text-[#71717A]">Cumplimiento esta semana</p>
+            <div className="mt-1.5 flex items-center gap-3">
+              <span
+                className={`shrink-0 font-mono text-2xl font-bold tracking-tighter tabular-nums leading-none transition-colors duration-300 ${weeklyScale.text}`}
+              >
+                <RollingNumber value={summary.weeklyRatePercent} />%
+              </span>
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${weeklyScale.bar}`}
+                  style={{ width: `${summary.weeklyRatePercent}%` }}
+                />
+              </div>
             </div>
           </div>
         </section>
 
-        {/* B. Grilla de tarjetas de hábito */}
+        {/* Divider horizontal debajo del resumen */}
+        <div
+          aria-hidden="true"
+          className="relative h-px w-full bg-white/[0.05] overflow-hidden shrink-0"
+        >
+          <span
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            data-glow-divider=""
+            style={GLOW_DIVIDER_STYLE}
+          />
+        </div>
+
+        {/* B. Bloques frameless de hábito */}
         {loading ? (
           <div className="flex h-56 items-center justify-center">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#FFC20D]/20 border-t-[#FFC20D]" />
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/[0.1] border-t-[#EDEDED]" />
           </div>
         ) : habits.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#2E2E33] bg-[#1A1A1D]/70 px-6 py-14 text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-[#FFC20D]/25 bg-[#FFC20D]/10 text-[#FFC20D]">
+          <div className="relative flex flex-col items-center justify-center rounded-lg px-6 py-14 text-center hover:bg-white/[0.025] transition-colors">
+            <span aria-hidden="true" className="hover-glow-border" />
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-[#A1A1AA]">
               <LuFlame size={22} />
             </div>
             <h2 className="text-sm font-semibold text-[#EDEDED]">Aún no tienes hábitos configurados</h2>
@@ -671,7 +894,7 @@ export function HabitsView() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#FFC20D] px-4 py-2 text-xs font-semibold text-[#111112] hover:bg-[#E6AD05] transition-colors cursor-pointer"
+              className="mt-5 inline-flex items-center gap-2 rounded border border-white/[0.08] bg-white/[0.07] px-4 py-2 text-xs font-semibold text-[#EDEDED] hover:bg-white/[0.12] transition-colors cursor-pointer"
             >
               <FiPlus size={14} />
               <span>Crear primer hábito</span>
@@ -680,7 +903,7 @@ export function HabitsView() {
         ) : (
           <section
             aria-label="Lista de hábitos"
-            className="grid grid-cols-1 xl:grid-cols-2 gap-5"
+            className="grid grid-cols-1 xl:grid-cols-2 gap-6"
           >
             {habits.map((habit) => {
               const { streak, status } = computeHabitStreak(habit);
@@ -695,36 +918,77 @@ export function HabitsView() {
                     ? 100
                     : 0;
               const isScheduleOpen = scheduleHabitId === habit.id;
+              const isLiveFocus = activeFocusHabitId === habit.id;
 
               return (
                 <article
                   key={habit.id}
-                  className="relative flex flex-col justify-between gap-5 rounded-xl border border-[#2E2E33] border-t-white/[0.09] bg-[#1A1A1D] p-6 shadow-[0_4px_20px_rgba(0,0,0,0.45)] transition-colors"
+                  className="group relative flex flex-col justify-between gap-4 rounded-lg bg-transparent p-5 hover:bg-white/[0.025] transition-colors"
                 >
-                  {/* Cabecera de tarjeta */}
+                  <span aria-hidden="true" className="hover-glow-border" />
+
+                  {/* Cabecera del bloque */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-sm font-medium tracking-tight text-[#EDEDED]">
-                        {habit.name}
-                      </h2>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center rounded bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-[#A1A1AA]">
-                          {freqLabel}
-                        </span>
-                        {habit.reminderTime && (
-                          <span className="inline-flex items-center gap-1.5 rounded bg-white/[0.03] px-2.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
-                            <FiClock size={11} />
-                            {habit.reminderTime}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {habit.mode !== 'quantitative' && (
+                          <button
+                            type="button"
+                            onClick={() => toggleDateForHabit(habit.id, todayStr)}
+                            aria-label={
+                              isCompletedToday ? `Desmarcar ${habit.name}` : `Completar ${habit.name}`
+                            }
+                            aria-pressed={isCompletedToday}
+                            title={isCompletedToday ? 'Completado hoy' : 'Marcar completado hoy'}
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border active:scale-90 transition-all duration-150 cursor-pointer ${
+                              isCompletedToday
+                                ? 'border-[#FFC20D] bg-[#FFC20D]/15 text-[#FFC20D]'
+                                : 'border-[#3B3B42] bg-transparent text-transparent hover:border-[#A1A1AA]'
+                            }`}
+                          >
+                            <FiCheck size={13} strokeWidth={3} />
+                          </button>
+                        )}
+                        {isLiveFocus && (
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 shrink-0 rounded-full bg-[#FFC20D] shadow-[0_0_8px_#FFC20D]"
+                          />
+                        )}
+                        <div className="flex items-baseline gap-2 min-w-0">
+                          <h2
+                            className={`truncate text-lg font-semibold tracking-tight transition-colors ${
+                              habit.mode !== 'quantitative' && isCompletedToday
+                                ? 'text-[#A1A1AA]'
+                                : 'text-[#EDEDED]'
+                            }`}
+                          >
+                            {habit.name}
+                          </h2>
+                          <span className="shrink-0 font-mono text-[11px] leading-none text-[#71717A]">
+                            {habit.defaultDurationMin ?? 30}m
                           </span>
+                        </div>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#71717A]">
+                        <span>{freqLabel}</span>
+                        {habit.reminderTime && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                              <FiClock size={11} />
+                              {habit.reminderTime}
+                            </span>
+                          </>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                       <button
                         type="button"
                         onClick={() => openEditModal(habit)}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-white/[0.05] hover:text-[#EDEDED] transition-colors cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded text-[#A1A1AA] hover:bg-white/[0.05] hover:text-[#EDEDED] transition-colors cursor-pointer"
                         title="Editar hábito"
                         aria-label={`Editar ${habit.name}`}
                       >
@@ -733,7 +997,7 @@ export function HabitsView() {
                       <button
                         type="button"
                         onClick={() => deleteHabit(habit)}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-red-500/15 hover:text-danger transition-colors cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded text-[#A1A1AA] hover:bg-red-500/15 hover:text-danger transition-colors cursor-pointer"
                         title="Eliminar hábito"
                         aria-label={`Eliminar ${habit.name}`}
                       >
@@ -742,154 +1006,192 @@ export function HabitsView() {
                     </div>
                   </div>
 
-                  {/* Racha + Badge Never Miss Twice (flota directo sobre #1A1A1D) */}
-                  <div className="flex items-center justify-between gap-3 border-y border-white/[0.04] py-3">
-                    <div className="flex items-center gap-2.5">
-                      <LuFlame
-                        size={20}
-                        className={streak > 0 ? 'text-[#FFC20D]' : 'text-[#A1A1AA]/50'}
+                  {/* Divider superior de racha con glow radial */}
+                  <div className="relative py-3">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-white/[0.05] overflow-hidden"
+                    >
+                      <span
+                        className="absolute inset-0 transition-opacity duration-300"
+                        data-glow-divider=""
+                        style={GLOW_DIVIDER_STYLE}
                       />
-                      <div className="flex items-baseline gap-2">
-                        <span
-                          className={`font-mono text-2xl font-bold tracking-tighter tabular-nums leading-none ${
-                            streak > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]'
-                          }`}
-                        >
-                          {streak}
-                        </span>
-                        <span className="text-xs text-[#A1A1AA]">
-                          {streak === 1 ? 'día de racha' : 'días de racha'}
-                        </span>
+                    </div>
+
+                    {/* Racha + Badge Never Miss Twice */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <LuFlame
+                          size={20}
+                          className={
+                            isLiveFocus || streak > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]/60'
+                          }
+                        />
+                        <div className="flex items-baseline gap-2">
+                          <span
+                            className={`font-mono text-2xl font-bold tracking-tighter tabular-nums leading-none ${
+                              streak > 0 ? 'text-[#FFC20D]' : 'text-[#71717A]'
+                            }`}
+                          >
+                            <RollingNumber value={streak} />
+                          </span>
+                          <span className="text-xs text-[#A1A1AA]">
+                            {streak === 1 ? 'día de racha' : 'días de racha'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex h-6 items-center shrink-0">
+                        {status === 'at_risk' ? (
+                          <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded border border-p3/30 bg-p3/10 px-2.5 text-[11px] font-semibold leading-none text-p3">
+                            <FiAlertTriangle size={11} className="text-p3" />
+                            ¡En riesgo hoy!
+                          </span>
+                        ) : isCompletedToday ? (
+                          <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded bg-white/[0.07] px-2.5 text-[11px] font-medium leading-none text-[#EDEDED]">
+                            <FiCheck size={11} />
+                            Al día
+                          </span>
+                        ) : status === 'healthy' && streak > 0 ? (
+                          <span className="inline-flex h-6 shrink-0 items-center rounded bg-white/[0.04] px-2.5 text-[11px] leading-none text-[#A1A1AA]">
+                            Racha sana
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 
-                    <div className="flex h-6 items-center shrink-0">
-                      {status === 'at_risk' ? (
-                        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 text-[11px] font-semibold leading-none text-amber-300">
-                          <FiAlertTriangle size={11} />
-                          ¡En riesgo hoy!
-                        </span>
-                      ) : isCompletedToday ? (
-                        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 text-[11px] font-medium leading-none text-emerald-300">
-                          <FiCheck size={11} />
-                          Al día
-                        </span>
-                      ) : status === 'healthy' && streak > 0 ? (
-                        <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-white/[0.05] px-2.5 text-[11px] leading-none text-[#A1A1AA]">
-                          Racha sana
-                        </span>
-                      ) : null}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 left-0 right-0 h-px bg-white/[0.05] overflow-hidden"
+                    >
+                      <span
+                        className="absolute inset-0 transition-opacity duration-300"
+                        data-glow-divider=""
+                        style={GLOW_DIVIDER_STYLE}
+                      />
                     </div>
                   </div>
 
-                  {/* Control de completado de hoy */}
-                  <div>
-                    {habit.mode === 'quantitative' ? (
-                      <div className="flex flex-col gap-3">
-                        <div className="flex h-10 items-center justify-between gap-3">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="relative inline-flex h-9 min-w-[2.5ch] max-w-[12ch] items-center">
-                              <span
-                                aria-hidden="true"
-                                className="invisible whitespace-pre px-1 text-sm font-medium tabular-nums"
-                              >
-                                {currentTodayVal === 0 ? '0' : String(currentTodayVal)}
-                              </span>
-                              <input
-                                type="number"
-                                min={0}
-                                step={1}
-                                value={currentTodayVal === 0 ? '' : currentTodayVal}
-                                placeholder="0"
-                                onChange={(e) => {
-                                  const val = e.target.value === '' ? 0 : Number(e.target.value);
-                                  logTodayValue(habit.id, val);
-                                }}
-                                aria-label={`Progreso de hoy para ${habit.name}`}
-                                className="absolute inset-0 h-9 w-full min-w-0 border-b border-white/[0.14] bg-transparent px-1 text-center text-sm font-medium tabular-nums text-[#EDEDED] outline-none focus:border-[#FFC20D] transition-colors [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                              />
-                            </div>
-                            <span className="text-xs text-[#A1A1AA] tabular-nums">
-                              / {targetVal} {habit.unit ?? ''}
+                  {/* Control cuantitativo compacto (- / input / +) */}
+                  {habit.mode === 'quantitative' && (
+                    <div className="flex flex-col gap-2.5">
+                      <div className="flex h-9 items-center justify-between gap-3">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => decrementTodayValue(habit)}
+                            disabled={currentTodayVal <= 0}
+                            title="Restar 1"
+                            aria-label={`Restar 1 a ${habit.name}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#EDEDED] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                          >
+                            <FiMinus size={13} />
+                          </button>
+
+                          <div className="group/num relative inline-flex h-8 min-w-[2.5ch] max-w-[10ch] items-center">
+                            <span
+                              aria-hidden="true"
+                              className="invisible whitespace-pre px-1 text-sm font-medium tabular-nums"
+                            >
+                              {currentTodayVal === 0 ? '0' : String(currentTodayVal)}
                             </span>
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm font-medium tabular-nums text-[#EDEDED] transition-opacity group-focus-within/num:opacity-0"
+                            >
+                              <RollingNumber value={currentTodayVal} />
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={targetVal}
+                              step={1}
+                              value={currentTodayVal === 0 ? '' : currentTodayVal}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                logTodayValue(habit.id, val);
+                              }}
+                              aria-label={`Progreso de hoy para ${habit.name}`}
+                              className="absolute inset-0 h-8 w-full min-w-0 border-b border-white/[0.14] bg-transparent px-1 text-center text-sm font-medium tabular-nums text-transparent caret-[#EDEDED] placeholder-transparent outline-none focus:text-[#EDEDED] focus:placeholder-[#71717A] focus:border-white/[0.28] transition-colors select-text [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                            />
                           </div>
 
                           <button
                             type="button"
                             onClick={() => incrementTodayValue(habit)}
-                            className="inline-flex h-8 items-center gap-1 rounded-md bg-[#FFC20D]/15 px-3 text-xs font-semibold text-[#FFC20D] hover:bg-[#FFC20D]/25 transition-colors cursor-pointer"
+                            title={
+                              isCompletedToday
+                                ? 'Reiniciar a 0'
+                                : `Sumar 1 (${currentTodayVal}/${targetVal})`
+                            }
+                            aria-label={
+                              isCompletedToday
+                                ? `Reiniciar progreso de ${habit.name}`
+                                : `Sumar 1 a ${habit.name}`
+                            }
+                            className="inline-flex h-7 w-7 items-center justify-center rounded text-[#FFC20D] hover:bg-[#FFC20D]/10 transition-colors cursor-pointer"
                           >
-                            <FiPlus size={12} />
-                            <span>1</span>
+                            <FiPlus size={13} />
                           </button>
+
+                          <span className="ml-1 inline-flex items-center gap-1 text-xs text-[#71717A] tabular-nums">
+                            <span>/</span>
+                            <RollingNumber value={targetVal} />
+                            {habit.unit ? <span>{habit.unit}</span> : null}
+                          </span>
                         </div>
 
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isCompletedToday ? 'bg-[#FFC20D]' : 'bg-[#FFC20D]/60'
-                            }`}
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
+                        {isCompletedToday && (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#FFC20D]">
+                            <FiCheck size={13} strokeWidth={2.5} />
+                            <span>Completado</span>
+                          </span>
+                        )}
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => toggleDateForHabit(habit.id, todayStr)}
-                        className={`flex h-11 w-full items-center gap-3 rounded-lg px-3.5 text-left active:scale-[0.98] transition-all duration-75 cursor-pointer ${
-                          isCompletedToday
-                            ? 'bg-[#FFC20D]/12 text-[#EDEDED]'
-                            : 'bg-white/[0.03] text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#EDEDED]'
-                        }`}
-                        aria-pressed={isCompletedToday}
-                      >
-                        <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-all duration-150 ${
-                            isCompletedToday
-                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
-                              : 'border-[#3B3B42] bg-transparent text-transparent'
-                          }`}
-                        >
-                          <FiCheck size={13} strokeWidth={3} />
-                        </span>
-                        <span className="truncate text-xs font-semibold">
-                          {isCompletedToday ? 'Completado hoy' : 'Marcar completado hoy'}
-                        </span>
-                      </button>
-                    )}
-                  </div>
 
-                  {/* Matriz de hábitos (flota directo sobre #1A1A1D) */}
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isCompletedToday ? 'bg-[#FFC20D]' : 'bg-[#EDEDED]/60'
+                          }`}
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Matriz de hábitos monocroma (flota directo sobre #111112) */}
                   <div className="pt-1">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-medium text-[#A1A1AA]">
+                      <span className="text-[10px] font-medium text-[#71717A]">
                         Matriz de consistencia
                       </span>
 
-                      {/* Escala tonal girasol (Niveles 0 a 4) */}
-                      <div className="flex items-center gap-1 text-[9px] text-[#A1A1AA] font-mono">
+                      {/* Escala ámbar de #FFC20D sobre #111112 (Niveles 0 a 4) */}
+                      <div className="flex items-center gap-1 text-[9px] text-[#71717A] font-mono">
                         <span>Menos</span>
                         <div className="flex items-center gap-0.5">
                           <div
                             title="0 completado"
-                            className="h-2 w-2 rounded-[1.5px] bg-[#242429] border border-[#2E2E33]"
+                            className="h-2 w-2 rounded-[1.5px] bg-white/[0.05] border border-white/[0.04]"
                           />
                           <div
                             title={habit.mode === 'quantitative' ? 'Progreso inicial' : '—'}
-                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D]/20 border border-[#FFC20D]/30"
+                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D]/20 border border-[#FFC20D]/10"
                           />
                           <div
                             title={habit.mode === 'quantitative' ? 'Progreso medio' : '—'}
-                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D]/40 border border-[#FFC20D]/50"
+                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D]/40 border border-[#FFC20D]/20"
                           />
                           <div
                             title={habit.mode === 'quantitative' ? 'Progreso avanzado' : '—'}
-                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D]/70 border border-[#FFC20D]/70"
+                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D]/70 border border-[#FFC20D]/35"
                           />
                           <div
                             title="Meta alcanzada"
-                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D] border border-[#FFC20D] shadow-[0_0_4px_rgba(255,194,13,0.4)]"
+                            className="h-2 w-2 rounded-[1.5px] bg-[#FFC20D]/95 border border-[#FFC20D]/60"
                           />
                         </div>
                         <span>Más</span>
@@ -902,7 +1204,7 @@ export function HabitsView() {
                       return (
                         <div className="w-full">
                           {/* Fila de meses */}
-                          <div className="relative mb-1 ml-3.5 h-3 text-[8px] font-mono text-[#A1A1AA] select-none">
+                          <div className="relative mb-1 ml-3.5 h-3 text-[8px] font-mono text-[#71717A] select-none">
                             {monthLabels.map((lbl, idx) => (
                               <span
                                 key={`${lbl.name}-${idx}`}
@@ -917,7 +1219,7 @@ export function HabitsView() {
                           {/* Matriz: Eje Y (Días) + Columnas de Semanas (flex-1 sin scroll) */}
                           <div className="flex items-center gap-1.5 w-full">
                             {/* Eje Y: Días de la semana */}
-                            <div className="grid grid-rows-7 gap-[2px] shrink-0 text-[8px] font-mono text-[#A1A1AA] select-none">
+                            <div className="grid grid-rows-7 gap-[2px] shrink-0 text-[8px] font-mono text-[#71717A] select-none">
                               {WEEKDAY_ROW_LABELS.map((dayLabel, idx) => (
                                 <div
                                   key={`row-lbl-${idx}`}
@@ -939,29 +1241,29 @@ export function HabitsView() {
                                 <div key={`week-${wIdx}`} className="grid grid-rows-7 gap-[2px] min-w-0">
                                   {week.map((day, dIdx) => {
                                     let levelClass =
-                                      'bg-[#242429] border border-[#2E2E33]';
+                                      'bg-white/[0.05] border border-white/[0.04]';
                                     if (day.inRange) {
                                       if (day.level === 1) {
                                         levelClass =
-                                          'bg-[#FFC20D]/20 border border-[#FFC20D]/30';
+                                          'bg-[#FFC20D]/20 border border-[#FFC20D]/10';
                                       } else if (day.level === 2) {
                                         levelClass =
-                                          'bg-[#FFC20D]/40 border border-[#FFC20D]/50';
+                                          'bg-[#FFC20D]/40 border border-[#FFC20D]/20';
                                       } else if (day.level === 3) {
                                         levelClass =
-                                          'bg-[#FFC20D]/70 border border-[#FFC20D]/70';
+                                          'bg-[#FFC20D]/70 border border-[#FFC20D]/35';
                                       } else if (day.level === 4) {
                                         levelClass =
-                                          'bg-[#FFC20D] border border-[#FFC20D] shadow-[0_0_4px_rgba(255,194,13,0.4)]';
+                                          'bg-[#FFC20D]/95 border border-[#FFC20D]/60';
                                       }
                                     } else {
                                       levelClass =
-                                        'bg-[#121620]/30 border border-[#2E2E33]/10 opacity-30 cursor-default';
+                                        'bg-white/[0.02] border border-white/[0.02] opacity-30 cursor-default';
                                     }
 
                                     const todayOutline =
                                       day.isToday && day.inRange
-                                        ? 'outline outline-1 outline-[#FFC20D] outline-offset-1 z-10 shadow-[0_0_4px_rgba(255,194,13,0.4)]'
+                                        ? 'outline outline-1 outline-[#EDEDED]/70 outline-offset-1 z-10'
                                         : '';
 
                                     const tooltipText = `${day.date}${day.isToday ? ' (Hoy)' : ''}: ${day.count}/${
@@ -1003,33 +1305,48 @@ export function HabitsView() {
                   </div>
 
                   {/* Barra inferior de acciones: Puente a Calendario y Pomodoro */}
-                  <div className="relative flex items-center gap-3 border-t border-white/[0.05] pt-4">
+                  <div className="relative flex items-center gap-3 pt-4">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-white/[0.05] overflow-hidden"
+                    >
+                      <span
+                        className="absolute inset-0 transition-opacity duration-300"
+                        data-glow-divider=""
+                        style={GLOW_DIVIDER_STYLE}
+                      />
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => openSchedulePopover(habit)}
-                      className={`flex h-9 flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-medium transition-all cursor-pointer ${
                         isScheduleOpen
-                          ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
-                          : 'bg-white/[0.04] text-[#EDEDED] hover:bg-white/[0.08]'
+                          ? 'opacity-100 bg-white/[0.08] text-[#EDEDED]'
+                          : 'opacity-55 group-hover:opacity-100 bg-transparent text-[#A1A1AA] hover:bg-white/[0.05] hover:text-[#EDEDED]'
                       }`}
                     >
                       <FiCalendar size={13} />
-                      <span className="truncate">Agendar en Calendario</span>
+                      <span className="truncate">Programar</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleStartFocus(habit)}
-                      className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#FFC20D]/12 px-3.5 text-xs font-semibold text-[#FFC20D] hover:bg-[#FFC20D]/20 transition-colors cursor-pointer"
+                      className={`inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-2.5 text-xs font-medium transition-all cursor-pointer ${
+                        isLiveFocus
+                          ? 'opacity-100 bg-[#FFC20D] font-semibold text-[#111112] [filter:drop-shadow(0_0_4px_rgba(255,194,13,0.45))]'
+                          : 'opacity-55 group-hover:opacity-100 bg-transparent text-[#A1A1AA] hover:bg-white/[0.05] hover:text-[#EDEDED]'
+                      }`}
                     >
                       <FiPlay size={13} />
-                      <span className="truncate">Iniciar Foco</span>
+                      <span className="truncate">{isLiveFocus ? 'En foco' : 'Enfocar'}</span>
                     </button>
 
                     {isScheduleOpen && (
                       <div
                         ref={schedulePopoverRef}
-                        className="absolute bottom-full left-0 z-[var(--z-menu)] mb-3 w-64 rounded-xl border border-[#2E2E33] bg-[#1A1A1D] p-4 shadow-2xl"
+                        className="absolute bottom-full left-0 z-[var(--z-menu)] mb-3 w-64 rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-4 shadow-2xl"
                       >
                         <div className="mb-2.5 flex items-center justify-between">
                           <span className="text-xs font-semibold text-[#EDEDED]">
@@ -1049,7 +1366,7 @@ export function HabitsView() {
                             type="time"
                             value={scheduleTime}
                             onChange={(e) => setScheduleTime(e.target.value)}
-                            className="flex-1 rounded border border-[#2E2E33] bg-[#111112] px-2.5 py-1.5 text-xs text-[#EDEDED] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
+                            className="flex-1 rounded border border-[#2E2E33] bg-[#111112] px-2.5 py-1.5 text-xs text-[#EDEDED] [color-scheme:dark] outline-none focus:border-white/[0.28]"
                           />
                           <span className="shrink-0 font-mono text-[11px] text-[#A1A1AA]">
                             {habit.defaultDurationMin ?? 30}m
@@ -1059,7 +1376,7 @@ export function HabitsView() {
                           type="button"
                           disabled={scheduling}
                           onClick={() => void handleScheduleEvent(habit)}
-                          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#FFC20D] px-3 py-1.5 text-xs font-semibold text-[#111112] hover:bg-[#E6AD05] disabled:opacity-50 transition-colors cursor-pointer"
+                          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded bg-[#EDEDED] px-3 py-1.5 text-xs font-semibold text-[#111112] hover:bg-white disabled:opacity-50 transition-colors cursor-pointer"
                         >
                           <FiCalendar size={12} />
                           <span>{scheduling ? 'Agendando...' : 'Agendar hoy'}</span>
@@ -1085,11 +1402,11 @@ export function HabitsView() {
             aria-modal="true"
             aria-labelledby="habit-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-[#2E2E33] bg-[#1A1A1D] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-[#2E2E33] bg-[#1A1A1D] shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
           >
             <div className="flex items-center justify-between border-b border-[#2E2E33] px-6 py-4">
               <div className="flex items-center gap-2.5">
-                <LuFlame size={17} className="text-[#FFC20D]" />
+                <LuFlame size={17} className="text-[#A1A1AA]" />
                 <h2 id="habit-modal-title" className="text-sm font-semibold text-[#EDEDED]">
                   {formState.id ? 'Editar Hábito' : 'Nuevo Hábito'}
                 </h2>
@@ -1106,7 +1423,7 @@ export function HabitsView() {
 
             <form onSubmit={handleSubmitForm} className="flex flex-col gap-5 p-6">
               {formError && (
-                <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+                <div className="rounded border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
                   {formError}
                 </div>
               )}
@@ -1129,7 +1446,7 @@ export function HabitsView() {
                     setFormState((prev) => ({ ...prev, name: e.target.value }));
                   }}
                   placeholder="Ej. Leer 20 páginas, Meditar, Entrenar..."
-                  className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none focus:border-[#FFC20D] transition-colors"
+                  className="w-full rounded border border-[#2E2E33] bg-[#111112] px-3.5 py-2.5 text-sm text-[#EDEDED] placeholder-[#71717A] outline-none focus:border-white/[0.28] transition-colors select-text"
                 />
               </div>
 
@@ -1140,9 +1457,9 @@ export function HabitsView() {
                   <button
                     type="button"
                     onClick={() => setFormState((prev) => ({ ...prev, mode: 'binary' }))}
-                    className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`rounded border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       formState.mode === 'binary'
-                        ? 'border-[#FFC20D]/50 bg-[#FFC20D]/15 text-[#FFC20D]'
+                        ? 'border-white/[0.2] bg-white/[0.12] text-[#EDEDED]'
                         : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                     }`}
                   >
@@ -1151,9 +1468,9 @@ export function HabitsView() {
                   <button
                     type="button"
                     onClick={() => setFormState((prev) => ({ ...prev, mode: 'quantitative' }))}
-                    className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`rounded border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       formState.mode === 'quantitative'
-                        ? 'border-[#FFC20D]/50 bg-[#FFC20D]/15 text-[#FFC20D]'
+                        ? 'border-white/[0.2] bg-white/[0.12] text-[#EDEDED]'
                         : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                     }`}
                   >
@@ -1182,7 +1499,7 @@ export function HabitsView() {
                             targetValue: Math.max(1, Number(e.target.value) || 1),
                           }))
                         }
-                        className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] outline-none focus:border-[#FFC20D]"
+                        className="w-full rounded border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] outline-none focus:border-white/[0.28] select-text"
                       />
                     </div>
                     <div>
@@ -1200,7 +1517,7 @@ export function HabitsView() {
                           setFormState((prev) => ({ ...prev, unit: e.target.value }))
                         }
                         placeholder="páginas, vasos, min..."
-                        className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] placeholder-[#A1A1AA]/45 outline-none focus:border-[#FFC20D]"
+                        className="w-full rounded border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] placeholder-[#71717A] outline-none focus:border-white/[0.28] select-text"
                       />
                     </div>
                   </div>
@@ -1225,9 +1542,9 @@ export function HabitsView() {
                         setFormError(null);
                         setFormState((prev) => ({ ...prev, frequencyType: opt.id }));
                       }}
-                      className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`rounded border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
                         formState.frequencyType === opt.id
-                          ? 'border-[#FFC20D]/50 bg-[#FFC20D]/15 text-[#FFC20D] font-semibold'
+                          ? 'border-white/[0.2] bg-white/[0.12] text-[#EDEDED] font-semibold'
                           : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                       }`}
                     >
@@ -1247,9 +1564,9 @@ export function HabitsView() {
                           title={chip.title}
                           aria-pressed={active}
                           onClick={() => toggleDayChip(chip.day)}
-                          className={`flex h-8 flex-1 items-center justify-center rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                          className={`flex h-8 flex-1 items-center justify-center rounded border text-xs font-semibold transition-colors cursor-pointer ${
                             active
-                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                              ? 'border-transparent bg-[#EDEDED] text-[#111112]'
                               : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                           }`}
                         >
@@ -1273,7 +1590,7 @@ export function HabitsView() {
                           }
                           className={`flex h-7 w-7 items-center justify-center rounded border text-xs font-semibold transition-colors cursor-pointer ${
                             formState.weeklyTargetCount === n
-                              ? 'border-[#FFC20D] bg-[#FFC20D] text-[#111112]'
+                              ? 'border-transparent bg-[#EDEDED] text-[#111112]'
                               : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
                           }`}
                         >
@@ -1307,7 +1624,7 @@ export function HabitsView() {
                         defaultDurationMin: Number(e.target.value) || 30,
                       }))
                     }
-                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] outline-none focus:border-white/[0.28] select-text"
                   />
                 </div>
                 <div>
@@ -1324,7 +1641,7 @@ export function HabitsView() {
                     onChange={(e) =>
                       setFormState((prev) => ({ ...prev, reminderTime: e.target.value }))
                     }
-                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
+                    className="w-full rounded border border-[#2E2E33] bg-[#111112] px-3 py-2 text-sm text-[#EDEDED] [color-scheme:dark] outline-none focus:border-white/[0.28]"
                   />
                 </div>
               </div>
@@ -1334,13 +1651,13 @@ export function HabitsView() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-[#2E2E33] bg-[#242429] px-4 py-2 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
+                  className="rounded border border-[#2E2E33] bg-[#242429] px-4 py-2 text-xs font-medium text-[#A1A1AA] hover:text-[#EDEDED] transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#FFC20D] px-4 py-2 text-xs font-semibold text-[#111112] hover:bg-[#E6AD05] transition-colors cursor-pointer"
+                  className="rounded bg-[#EDEDED] px-4 py-2 text-xs font-semibold text-[#111112] hover:bg-white transition-colors cursor-pointer"
                 >
                   Guardar
                 </button>

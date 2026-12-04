@@ -1,4 +1,5 @@
 import { FiPause, FiPlay, FiRotateCcw } from 'react-icons/fi';
+import { RollingNumber } from './RollingNumber';
 
 export interface PrecisionTimerDialProps {
   progressPct: number;
@@ -51,7 +52,10 @@ export function PrecisionTimerDial({
   const needleStart = polarPoint(needleDeg, 65);
   const needleEnd = polarPoint(needleDeg, 85);
 
-  const timeParts = timeText.split(':');
+  const lastColonIdx = timeText.lastIndexOf(':');
+  const hasColon = lastColonIdx !== -1;
+  const prefix = hasColon ? timeText.slice(0, lastColonIdx) : timeText;
+  const seconds = hasColon ? timeText.slice(lastColonIdx + 1) : '';
 
   const toggleBtnClass = isRunning
     ? 'text-[#A1A1AA] hover:text-[#EDEDED]'
@@ -137,19 +141,18 @@ export function PrecisionTimerDial({
       {/* Lectura central de reloj */}
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-2">
         <div
-          className={`font-mono font-bold tracking-tighter tabular-nums text-[#EDEDED] leading-none ${
+          className={`inline-flex items-center font-mono font-bold tracking-tighter tabular-nums text-[#EDEDED] leading-none ${
             stopwatchMode ? 'text-[36px]' : 'text-[44px]'
           }`}
         >
-          {timeParts.length > 1 ? (
-            timeParts.map((part, idx) => (
-              <span key={idx}>
-                {idx > 0 && <span className="text-[#EDEDED]/45">:</span>}
-                {part}
-              </span>
-            ))
+          {hasColon ? (
+            <>
+              <RollingNumber value={prefix} />
+              <span className="text-[#EDEDED]/45">:</span>
+              <span>{seconds}</span>
+            </>
           ) : (
-            timeText
+            <RollingNumber value={timeText} />
           )}
         </div>
       </div>

@@ -569,7 +569,7 @@ export interface DailyNoteDto {
 /* Papelera Unificada (Trash)                                                 */
 /* -------------------------------------------------------------------------- */
 
-export type TrashItemType = 'todo_task' | 'todo_tab' | 'pomodoro_tab' | 'note';
+export type TrashItemType = 'todo_task' | 'todo_tab' | 'pomodoro_tab' | 'note' | 'habit';
 
 export interface TrashItemDto {
   id: string;
