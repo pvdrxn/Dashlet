@@ -53,14 +53,7 @@ function formatYMD(d: Date): string {
   return `${d.getFullYear()}-${PAD(d.getMonth() + 1)}-${PAD(d.getDate())}`;
 }
 
-function formatHoursMinutes(totalMinutes: number): string {
-  if (!totalMinutes || totalMinutes <= 0) return '0h 0m';
-  const hours = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
-  if (hours === 0) return `${mins}m`;
-  if (mins === 0) return `${hours}h`;
-  return `${hours}h ${mins}m`;
-}
+import { formatDurationMinutes as formatHoursMinutes } from '../calendar/date-utils';
 
 const WEEKDAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 

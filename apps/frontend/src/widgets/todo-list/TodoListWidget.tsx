@@ -1164,6 +1164,7 @@ export const TodoListWidget = memo(function TodoListWidget({
         title: targetItem.text,
         tagId: scheduleTagId,
         reminderMinBefore: scheduleReminderMinBefore,
+        urgency: targetItem.urgency ?? null,
       });
       deleteNow(targetItem.id);
       widgetBus.emit('calendar:changed', { source: 'todo', date: scheduleDate });

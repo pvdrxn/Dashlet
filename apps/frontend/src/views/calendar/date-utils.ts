@@ -297,3 +297,30 @@ export function hourBlocks(): { hour: number; label: string; startMin: number }[
   }
   return blocks;
 }
+
+/** Formatea minutos como `0m`, `45m`, `1h` o `1h30m`. */
+export function formatDurationMinutes(totalMinutes: number): string {
+  if (!totalMinutes || totalMinutes <= 0) return '0m';
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h:${m}m`;
+}
+
+/** Convierte minutos (10..1439) a string `HH:MM` para `<input type="time">`. */
+export function minutesToDurationInput(totalMin: number): string {
+  const safe = Number.isFinite(totalMin) ? Math.min(1439, Math.max(10, Math.round(totalMin))) : 30;
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/** Parsea `HH:MM` de `<input type="time">` a minutos (10..1439). */
+export function parseDurationInput(hhmm: string, fallback = 30): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return fallback;
+  const total = Number(match[1]) * 60 + Number(match[2]);
+  if (total < 10) return 10;
+  return Math.min(1439, total);
+}

@@ -214,13 +214,15 @@ export function parseQuickTodo(raw: string): QuickTodoPayload {
   };
 }
 
-export async function quickAddTodoFallback(payload: QuickTodoPayload): Promise<void> {
+export async function quickAddTodoFallback(
+  payload: QuickTodoPayload,
+): Promise<PendingTodoEntry | null> {
   const cleanText = payload.text.trim();
-  if (!cleanText) return;
+  if (!cleanText) return null;
 
   if (widgetBus.hasListeners('todo:quick-add')) {
     widgetBus.emit('todo:quick-add', { ...payload, text: cleanText });
-    return;
+    return null;
   }
 
   const widgets = await widgetsApi.fetchWidgets();
@@ -249,9 +251,11 @@ export async function quickAddTodoFallback(payload: QuickTodoPayload): Promise<v
     const targetTabId =
       payload.tabId && rawTabs.some((t) => t.id === payload.tabId) ? payload.tabId : activeTabId;
     let nextItemsForActive: TodoItem[] = [];
+    let targetTabName: string | undefined;
     const nextTabs = rawTabs.map((t) => {
       const items = Array.isArray(t.items) ? t.items : [];
       if (t.id === targetTabId) {
+        targetTabName = typeof t.name === 'string' ? t.name : undefined;
         const nextItems = [...items, newItem];
         if (t.id === activeTabId) nextItemsForActive = nextItems;
         return { ...t, items: nextItems };
@@ -262,7 +266,7 @@ export async function quickAddTodoFallback(payload: QuickTodoPayload): Promise<v
     await widgetsApi.updateWidget(target.id, {
       config: { ...cfg, tabs: nextTabs, activeTabId, items: nextItemsForActive },
     });
-    return;
+    return { ...newItem, ...(targetTabName ? { tabName: targetTabName } : {}) };
   }
 
   const prevItems = Array.isArray(cfg.items) ? (cfg.items as TodoItem[]) : [];
@@ -270,4 +274,5 @@ export async function quickAddTodoFallback(payload: QuickTodoPayload): Promise<v
   await widgetsApi.updateWidget(target.id, {
     config: { ...cfg, items: nextItems },
   });
+  return newItem;
 }

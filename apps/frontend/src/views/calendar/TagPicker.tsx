@@ -266,7 +266,7 @@ export function TagPicker({
           setOpen(true);
           focus();
         }}
-        className="flex min-h-[26px] cursor-text items-center gap-1 rounded bg-gray-700 px-2 py-1 focus-within:ring-1 focus-within:ring-gray-500/50"
+        className="flex min-h-[26px] cursor-text items-center gap-1 rounded border border-[#2E2E33] bg-[#242429] px-2 py-1 focus-within:ring-1 focus-within:ring-white/[0.2]"
       >
         {shown && (
           <span
@@ -341,7 +341,7 @@ export function TagPicker({
          * fuera y el elemento del centro era el panel, no el menu. Es decir,
          * invisible. Hacia arriba hay toda la altura del panel de sobra.
          */
-        <div className="absolute bottom-full left-0 z-[var(--z-menu)] mb-1 w-full overflow-hidden rounded border border-gray-600 bg-gray-800 shadow-xl">
+        <div className="absolute bottom-full left-0 z-[var(--z-menu)] mb-1 w-full overflow-hidden rounded-lg border border-[#2E2E33] bg-[#1A1A1D] shadow-[0_12px_32px_rgba(0,0,0,0.6)]">
           {listed.length > 0 ? (
             <div className="max-h-48 overflow-y-auto">
               {listed.map((t) => (
@@ -399,13 +399,13 @@ export function TagPicker({
                             }
                           }}
                           aria-label={`Rename tag ${t.name}`}
-                          className="min-w-0 flex-1 rounded bg-gray-700 px-1.5 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-gray-500/50"
+                          className="min-w-0 flex-1 rounded border border-[#2E2E33] bg-[#111112] px-1.5 py-1 text-xs text-[#EDEDED] focus:outline-none focus:ring-1 focus:ring-white/[0.2]"
                         />
                         <button
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => void commitRename()}
-                          className="shrink-0 rounded px-1.5 py-1 text-xs text-p2 transition-colors hover:bg-p2/15"
+                          className="shrink-0 rounded px-1.5 py-1 text-xs font-medium text-[#EDEDED] transition-colors hover:bg-white/[0.08]"
                         >
                           Save
                         </button>

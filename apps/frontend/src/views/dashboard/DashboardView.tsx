@@ -39,7 +39,14 @@ import * as notesApi from '../../api/notes';
 import * as statsApi from '../../api/stats';
 import * as tagsApi from '../../api/tags';
 import * as widgetsApi from '../../api/widgets';
-import { formatHour, nextHalfHourMin, parseTimeToMin } from '../calendar/date-utils';
+import {
+  formatDurationMinutes,
+  formatHour,
+  minutesToDurationInput,
+  nextHalfHourMin,
+  parseDurationInput,
+  parseTimeToMin,
+} from '../calendar/date-utils';
 import { openCalendarView } from '../../widgets/calendar/CalendarWidget';
 import {
   type HabitItem,
@@ -58,6 +65,7 @@ import {
   getPrimaryPomodoroId,
   registerPomodoroTimer,
   resetPomodoro,
+  skipPomodoroPhase,
   startFocusSession,
   togglePomodoro,
   unlinkPomodoroTask,
@@ -65,7 +73,9 @@ import {
 } from '../../widgets/pomodoro/timer';
 import {
   estimatedMinutesOf,
+  extractPendingTodos,
   genTodoId,
+  removeTodoFromConfig,
   type TodoItem,
   type TodoTab,
 } from '../../widgets/todo-list/todo-utils';
@@ -123,15 +133,6 @@ function formatNaturalSpanishDate(d: Date): string {
   const wd = WEEKDAYS_ES[d.getDay()];
   const month = MONTHS_ES[d.getMonth()];
   return `${wd}, ${d.getDate()} de ${month}`;
-}
-
-function formatDurationMinutes(totalMinutes: number): string {
-  if (!totalMinutes || totalMinutes <= 0) return '0m';
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
 }
 
 function formatMMSS(totalSeconds: number): string {
@@ -285,9 +286,31 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
   // Quick add task & todo UI state
   const [quickTaskText, setQuickTaskText] = useState('');
   const [quickTaskUrgency, setQuickTaskUrgency] = useState<0 | 1 | 2 | 3>(0);
+  const [quickTaskDurationMin, setQuickTaskDurationMin] = useState<number | null>(null);
+  const [quickDurationOpen, setQuickDurationOpen] = useState(false);
   const [todoTabMenuOpen, setTodoTabMenuOpen] = useState(false);
   const [showCompletedTodos, setShowCompletedTodos] = useState(false);
+  const [showPastEvents, setShowPastEvents] = useState(false);
   const todoTabMenuRef = useRef<HTMLDivElement>(null);
+  const quickDurationRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!quickDurationOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (!quickDurationRef.current?.contains(e.target as Node)) {
+        setQuickDurationOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setQuickDurationOpen(false);
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [quickDurationOpen]);
 
   useEffect(() => {
     if (!todoTabMenuOpen) return;
@@ -814,6 +837,9 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
           activeTabId: extracted.activeTabId,
           tabs: nextTabs,
         });
+        widgetBus.emit('todo:sync', {
+          items: extractPendingTodos(nextConfig),
+        });
       } else {
         const nextItems = [...extracted.items, newItem];
         nextConfig = {
@@ -832,9 +858,30 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
       }
     });
 
+    const offRemove = widgetBus.on('todo:remove', ({ todoId }) => {
+      const current = todoWidgetRef.current;
+      if (!current) return;
+      const { changed, nextConfig } = removeTodoFromConfig(current.config, todoId);
+      if (!changed) return;
+      handleConfigChange(current.id, 'todo-list', nextConfig);
+      widgetBus.emit('task:deleted', { taskId: todoId });
+      widgetBus.emit('todo:sync', { items: extractPendingTodos(nextConfig) });
+      if (Array.isArray(nextConfig.tabs)) {
+        widgetBus.emit('todo:tabs-sync', {
+          widgetId: current.id,
+          activeTabId:
+            typeof nextConfig.activeTabId === 'string'
+              ? nextConfig.activeTabId
+              : ((nextConfig.tabs[0] as TodoTab | undefined)?.id ?? 'tab-default'),
+          tabs: nextConfig.tabs as TodoTab[],
+        });
+      }
+    });
+
     return () => {
       offTabsSync();
       offQuickAdd();
+      offRemove();
     };
   }, [handleConfigChange]);
 
@@ -888,6 +935,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
           items: nextItems,
         };
       }
+      widgetBus.emit('todo:sync', { items: extractPendingTodos(nextConfig) });
       handleConfigChange(todoWidget.id, 'todo-list', nextConfig);
     },
     [todoWidget, todoData, handleConfigChange],
@@ -966,10 +1014,15 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
       text,
       completed: false,
       ...(quickTaskUrgency > 0 ? { urgency: quickTaskUrgency as 1 | 2 | 3 } : {}),
+      ...(quickTaskDurationMin !== null && quickTaskDurationMin > 0
+        ? { estimatedTime: quickTaskDurationMin, estimatedTimeUnit: 'min' as const }
+        : {}),
     };
     commitTodoItems([...todoData.items, newItem]);
     setQuickTaskText('');
     setQuickTaskUrgency(0);
+    setQuickTaskDurationMin(null);
+    setQuickDurationOpen(false);
   };
 
   // Datos derivados de Hábitos de Hoy
@@ -1415,6 +1468,14 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
                   if (targetId) resetPomodoro(targetId);
                 }}
+                onSkip={
+                  timerCfg.technique !== 'countup'
+                    ? () => {
+                        const targetId = pomodoroWidgetId ?? getPrimaryPomodoroId();
+                        if (targetId) skipPomodoroPhase(targetId);
+                      }
+                    : undefined
+                }
               />
             </div>
 
@@ -1471,16 +1532,77 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                     {quickTaskUrgency === 3 && <span className="text-p2">!!!</span>}
                   </span>
                 </button>
-                {quickTaskText.trim() && (
+                <div ref={quickDurationRef} className="relative shrink-0">
                   <button
-                    type="submit"
-                    title="Añadir tarea (Enter)"
-                    aria-label="Añadir tarea"
-                    className="flex h-5 shrink-0 items-center justify-center rounded border border-white/[0.08] bg-white/[0.06] px-1.5 font-mono text-[10px] leading-none text-[#A1A1AA] transition-colors hover:bg-white/[0.12] hover:text-[#EDEDED] cursor-pointer"
+                    type="button"
+                    onClick={() => setQuickDurationOpen((v) => !v)}
+                    aria-expanded={quickDurationOpen}
+                    title={
+                      quickTaskDurationMin !== null
+                        ? `Duración: ${formatDurationMinutes(quickTaskDurationMin)} (clic para cambiar)`
+                        : 'Establecer duración'
+                    }
+                    aria-label="Establecer duración"
+                    className={`flex h-6 shrink-0 items-center gap-1 rounded px-1.5 font-mono text-[11px] transition-colors cursor-pointer ${
+                      quickTaskDurationMin !== null
+                        ? 'text-[#FFC20D] hover:bg-white/[0.05]'
+                        : 'text-[#71717A] hover:bg-white/[0.05] hover:text-[#EDEDED]'
+                    }`}
                   >
-                    ↵
+                    <FiClock size={12} />
+                    {quickTaskDurationMin !== null && (
+                      <span className="tabular-nums">{formatDurationMinutes(quickTaskDurationMin)}</span>
+                    )}
                   </button>
-                )}
+
+                  {quickDurationOpen && (
+                    <div className="absolute right-0 top-full z-[var(--z-menu)] mt-2 w-52 rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-2.5 shadow-2xl">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-[11px] font-medium text-[#A1A1AA]">Duración</span>
+                        {quickTaskDurationMin !== null && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuickTaskDurationMin(null);
+                              setQuickDurationOpen(false);
+                            }}
+                            className="text-[10px] text-[#71717A] hover:text-[#EDEDED] cursor-pointer"
+                          >
+                            Quitar
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[15, 30, 45, 60, 90, 120].map((mins) => (
+                          <button
+                            key={mins}
+                            type="button"
+                            onClick={() => {
+                              setQuickTaskDurationMin(mins);
+                              setQuickDurationOpen(false);
+                            }}
+                            className={`rounded border px-1.5 py-1 font-mono text-[11px] tabular-nums transition-colors cursor-pointer ${
+                              quickTaskDurationMin === mins
+                                ? 'border-[#FFC20D]/40 bg-[#FFC20D]/15 text-[#FFC20D]'
+                                : 'border-[#2E2E33] bg-[#242429] text-[#A1A1AA] hover:text-[#EDEDED]'
+                            }`}
+                          >
+                            {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="time"
+                        value={minutesToDurationInput(quickTaskDurationMin ?? 30)}
+                        onChange={(e) =>
+                          setQuickTaskDurationMin(parseDurationInput(e.target.value, 30))
+                        }
+                        aria-label="Duración personalizada"
+                        className="mt-2 w-full rounded border border-[#2E2E33] bg-[#111112] px-2 py-1 text-xs text-[#EDEDED] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
+                      />
+                    </div>
+                  )}
+                </div>
               </form>
 
               {todoData.hasTabs && todoData.tabs.length > 0 && (
@@ -1596,13 +1718,24 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                         }`}
                       />
 
-                      <span
-                        className={`min-w-0 flex-1 truncate text-xs transition-all duration-200 ${
-                          isFocused ? 'font-semibold text-[#111112]' : 'text-[#D4D4D8]'
-                        }`}
-                      >
-                        {item.text}
-                      </span>
+                      <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                        <span
+                          className={`min-w-0 truncate text-xs transition-all duration-200 ${
+                            isFocused ? 'font-semibold text-[#111112]' : 'text-[#D4D4D8]'
+                          }`}
+                        >
+                          {item.text}
+                        </span>
+                        {typeof item.estimatedTime === 'number' && item.estimatedTime > 0 && (
+                          <span
+                            className={`shrink-0 font-mono text-[11px] leading-none tabular-nums ${
+                              isFocused ? 'text-[#111112]/65' : 'text-[#71717A]'
+                            }`}
+                          >
+                            {formatDurationMinutes(estimatedMinutesOf(item))}
+                          </span>
+                        )}
+                      </div>
 
                       {isFocused && (
                         <span className="shrink-0 text-[10px] font-semibold text-[#111112]">
@@ -1818,6 +1951,10 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   >
                     <span
                       aria-hidden="true"
+                      className="pointer-events-none absolute -left-[13px] top-1/2 -translate-y-1/2 h-14 w-[2px] bg-gradient-to-b from-transparent via-[#FFC20D]/80 to-transparent"
+                    />
+                    <span
+                      aria-hidden="true"
                       className="absolute -left-[16px] top-1/2 -translate-y-1/2 h-2 w-2 rounded-full bg-[#FFC20D] shadow-[0_0_8px_#FFC20D,0_0_14px_rgba(255,194,13,0.6)]"
                     />
                     <span className="shrink-0 font-mono text-[11px] font-semibold tracking-tighter tabular-nums text-[#FFC20D]">
@@ -1830,6 +1967,10 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   </div>
                 );
 
+                const pastEventsCount = chronologicalTodayEvents.filter(
+                  (ev) => ev.completed || ev.startMin + ev.durationMin <= nowMin,
+                ).length;
+
                 return (
                   <div className="relative pl-5 space-y-3">
                     {/* Línea guía vertical continua de 2px */}
@@ -1838,6 +1979,27 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                       aria-hidden="true"
                     />
 
+                    {pastEventsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPastEvents((v) => !v)}
+                        aria-expanded={showPastEvents}
+                        className="inline-flex items-center gap-1.5 px-1.5 py-0.5 text-[11px] font-medium text-[#71717A] hover:text-[#A1A1AA] transition-colors cursor-pointer"
+                      >
+                        {showPastEvents ? (
+                          <FiChevronDown size={12} />
+                        ) : (
+                          <FiChevronRight size={12} />
+                        )}
+                        <span>
+                          {pastEventsCount}{' '}
+                          {pastEventsCount === 1
+                            ? 'evento transcurrido'
+                            : 'eventos transcurridos'}
+                        </span>
+                      </button>
+                    )}
+
                     {chronologicalTodayEvents.map((ev, idx) => {
                       const tag = ev.tagId ? tagMap.get(ev.tagId) : undefined;
                       const accentColor = tagColorHex(tag?.color);
@@ -1845,6 +2007,11 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                       const isRunningNow =
                         !ev.completed && ev.startMin <= nowMin && ev.startMin + ev.durationMin > nowMin;
                       const isDoneOrPast = ev.completed || ev.startMin + ev.durationMin <= nowMin;
+                      if (isDoneOrPast && !showPastEvents) {
+                        return idx === insertNowAtIndex ? (
+                          <Fragment key={ev.id}>{nowIndicator}</Fragment>
+                        ) : null;
+                      }
                       const isFeatured =
                         isRunningNow || (!hasRunningEvent && featuredEvent?.event.id === ev.id);
                       const statusText = isRunningNow
@@ -1852,11 +2019,25 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                         : isFeatured && featuredEvent
                           ? featuredEvent.statusLabel
                           : null;
+                      const urgBadge =
+                        ev.urgency === 1
+                          ? { label: '!', color: 'text-[#D4D4D8]', bg: 'bg-[#D4D4D8]/[0.04]' }
+                          : ev.urgency === 2
+                            ? { label: '!!', color: 'text-p2/60', bg: 'bg-p2/[0.05]' }
+                            : ev.urgency === 3
+                              ? { label: '!!!', color: 'text-p2', bg: 'bg-p2/[0.10]' }
+                              : null;
 
                       return (
                         <Fragment key={ev.id}>
                           {idx === insertNowAtIndex && nowIndicator}
                           <div className="relative">
+                            {isRunningNow && (
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -left-[13px] top-[17px] -translate-y-1/2 h-14 w-[2px] bg-gradient-to-b from-transparent via-[#FFC20D]/80 to-transparent"
+                              />
+                            )}
                             {/* Punto conector sobre la línea guía */}
                             <span
                               aria-hidden="true"
@@ -1878,7 +2059,7 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                               className={`rounded-lg px-3 py-2 transition-all ${
                                 isFeatured
                                   ? 'bg-white/[0.03] border border-white/[0.06]'
-                                  : 'hover:bg-white/[0.03]'
+                                  : `${urgBadge && !isDoneOrPast ? urgBadge.bg : ''} hover:bg-white/[0.03]`
                               } ${
                                 !isRunningNow && isDoneOrPast
                                   ? 'opacity-45 hover:opacity-80 transition-opacity'
@@ -1917,13 +2098,24 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                                   )}
                               </div>
 
-                              <p
-                                className={`mt-0.5 truncate text-xs font-medium text-[#EDEDED] ${
-                                  ev.completed ? 'line-through text-[#71717A]' : ''
-                                }`}
-                              >
-                                {ev.title}
-                              </p>
+                              <div className="mt-0.5 flex items-center justify-between gap-2 min-w-0">
+                                <p
+                                  className={`min-w-0 flex-1 truncate text-xs font-medium text-[#EDEDED] ${
+                                    ev.completed ? 'line-through text-[#71717A]' : ''
+                                  }`}
+                                >
+                                  {ev.title}
+                                </p>
+                                {urgBadge && (
+                                  <span
+                                    className={`inline-flex h-5 shrink-0 items-center justify-center font-mono text-xs font-medium leading-none tracking-tight tabular-nums ${
+                                      ev.completed ? 'text-[#71717A]' : urgBadge.color
+                                    }`}
+                                  >
+                                    {urgBadge.label}
+                                  </span>
+                                )}
+                              </div>
 
                               {tag && (
                                 <span
@@ -2191,18 +2383,15 @@ export function DashboardView({ onOpenCalendar, onSelectView }: DashboardViewPro
                   >
                     Duración
                   </label>
-                  <select
+                  <input
                     id="quick-event-duration"
-                    value={newEventDuration}
-                    onChange={(e) => setNewEventDuration(Number(e.target.value))}
-                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-1.5 text-xs text-[#EDEDED] outline-none focus:border-[#FFC20D]"
-                  >
-                    {[15, 30, 45, 60, 90, 120].map((m) => (
-                      <option key={m} value={m}>
-                        {m} min
-                      </option>
-                    ))}
-                  </select>
+                    type="time"
+                    value={minutesToDurationInput(newEventDuration)}
+                    onChange={(e) =>
+                      setNewEventDuration(parseDurationInput(e.target.value, DEFAULT_DURATION_MIN))
+                    }
+                    className="w-full rounded-lg border border-[#2E2E33] bg-[#111112] px-3 py-1.5 text-xs text-[#EDEDED] [color-scheme:dark] outline-none focus:border-[#FFC20D]"
+                  />
                 </div>
               </div>
 

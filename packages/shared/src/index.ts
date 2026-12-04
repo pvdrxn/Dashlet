@@ -111,6 +111,8 @@ export interface CalendarEventDto {
   reminderMinBefore?: number | null;
   /** ID opcional de tarea de `TodoListWidget` vinculada a este bloque. */
   linkedTodoId?: string | null;
+  /** Nivel de importancia heredado de To-Do (1=baja, 2=media, 3=alta), o `null`. */
+  urgency?: 1 | 2 | 3 | null;
   /** Si el bloque/evento fue completado. */
   completed: boolean;
   deletedAt: string | null;
@@ -132,6 +134,8 @@ export interface CreateCalendarEventDto {
   reminderMinBefore?: number | null;
   /** ID opcional de tarea de `TodoListWidget` vinculada a este bloque. */
   linkedTodoId?: string | null;
+  /** Nivel de importancia (1..3), o `null`. */
+  urgency?: 1 | 2 | 3 | null;
   /** Estado completado inicial (por defecto false). */
   completed?: boolean;
 }
@@ -151,6 +155,7 @@ export interface UpdateCalendarEventDto {
   tagId?: string | null;
   reminderMinBefore?: number | null;
   linkedTodoId?: string | null;
+  urgency?: 1 | 2 | 3 | null;
   completed?: boolean;
 }
 

@@ -1,115 +1,168 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useRef } from 'react';
-import { FiX } from 'react-icons/fi';
+import { useEffect, useRef, useState } from 'react';
+import { FiCheck, FiFilter, FiX } from 'react-icons/fi';
 import { tagColorHex } from '@widget-master/shared';
 import type { TagDto } from '@widget-master/shared';
-
-/*
- * Filtro por etiqueta, en la cabecera del mes.
- *
- * Solo FILTRA. Editar y borrar viven en el desplegable del editor, junto a cada
- * etiqueta, que es donde ya se esta mirando el vocabulario: la fila que vas a
- * renombrar es la misma que acabas de elegir.
- *
- * Filtrar es OR: varias elegidas muestran lo que tenga cualquiera de ellas. AND
- * (buscar "work Y personal") casi nunca es lo que se quiere en un calendario
- * personal, y de todos modos es cambiar una linea.
- *
- * El filtro afecta a las DOS columnas -- esconde bloques del panel del dia Y
- * cambia los contadores de la grilla -- pero vive en la del mes porque es donde
- * cabe. Va pegado al borde derecho de la cabecera para que se lea como un control
- * del encabezado y no como algo que pertenezca solo a la grilla.
- */
 
 interface TagFilterChipsProps {
   tags: TagDto[];
   activeIds: string[];
   onToggle: (id: string) => void;
   onClear: () => void;
+  dropdownPlacement?: 'top' | 'bottom';
 }
 
-export function TagFilterChips({ tags, activeIds, onToggle, onClear }: TagFilterChipsProps) {
+export function TagFilterChips({
+  tags,
+  activeIds,
+  onToggle,
+  onClear,
+  dropdownPlacement = 'bottom',
+}: TagFilterChipsProps) {
   const { t } = useTranslation();
-  const stripRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  /*
-   * La tira scrollea cuando no caben, y sin esto el filtro que acabas de poner
-   * puede quedar fuera de vista: `justify-end` con desborde manda el comienzo
-   * hacia la IZQUIERDA, que es justo donde no se llega scrolleando. Con el chip
-   * activo traido a la vista, el estado del filtro siempre se lee.
-   */
   useEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    for (const id of activeIds) {
-      strip.querySelector(`[data-tag="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
-  }, [activeIds]);
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (!containerRef.current?.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [open]);
 
   if (!tags.length) return null;
 
-  return (
-    <div
-      ref={stripRef}
-      className="flex min-w-0 flex-1 items-center justify-end gap-1 overflow-x-auto"
-      style={{ scrollbarWidth: 'none' }}
-    >
-      {tags.map((tag) => {
-        const active = activeIds.includes(tag.id);
-        const hex = tagColorHex(tag.color);
-        return (
-          <button
-            key={tag.id}
-            type="button"
-            data-tag={tag.id}
-            onClick={() => onToggle(tag.id)}
-            aria-pressed={active}
-            /*
-             * La cuenta va en el tooltip y no en el chip: con el chip plegado a
-             * punto no hay sitio, y el nombre ya esta ahi. El 0 tambien se sigue
-             * leyendo -- una etiqueta sin bloques se reconoce como tal y no
-             * parece un filtro sin uso.
-             */
-            title={`${tag.name} · ${tag.eventCount} ${tag.eventCount === 1 ? 'block' : 'blocks'}`}
-            aria-label={tag.name}
-            className={`flex shrink-0 items-center gap-1 rounded-full border text-xs transition-all ${
-              active
-                ? 'bg-white/[0.07] py-0.5 pr-2 pl-1.5 text-white'
-                : 'h-[18px] w-[18px] justify-center border-gray-700 text-gray-400 hover:border-gray-600 hover:text-gray-200'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`rounded-full ${active ? 'h-1.5 w-1.5' : 'h-2 w-2'}`}
-              style={{ backgroundColor: hex ?? 'var(--color-gray-600)' }}
-            />
-            {/*
-             * PLEGADO: la etiqueta INACTIVA es solo el punto y la ACTIVA trae el
-             * nombre.
-             *
-             * La cabecera del mes tiene ~265px libres despues del nombre del mes
-             * y el contador. Medido con ocho etiquetas de nombre largo: seis de
-             * ocho quedaban fuera de vista, porque los nombres no caben por
-             * muchas que se les acote el ancho. El punto si: doce entran.
-             *
-             * El nombre no se pierde -- esta en el tooltip, en el aria-label y en
-             * cuanto se activa el chip, que es cuando de verdad hace falta
-             * saber cual estas mirando.
-             */}
-            {active && <span style={{ color: hex ?? 'var(--color-gray-300)' }}>{tag.name}</span>}
-          </button>
-        );
-      })}
+  const selectedTags = tags.filter((tag) => activeIds.includes(tag.id));
 
-      {activeIds.length > 0 && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs text-gray-500 transition-colors hover:bg-white/5 hover:text-gray-200"
+  return (
+    <div ref={containerRef} className="relative flex min-w-0 items-center gap-1.5 select-none">
+      {selectedTags.length > 0 && (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {selectedTags.map((tag) => {
+            const hex = tagColorHex(tag.color);
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                onClick={() => onToggle(tag.id)}
+                title={`Quitar filtro ${tag.name}`}
+                className="flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.16] bg-white/[0.08] px-2.5 text-xs text-[#EDEDED] transition-colors hover:bg-white/[0.12] cursor-pointer"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: hex ?? 'var(--color-gray-600)' }}
+                />
+                <span className="font-medium" style={{ color: hex ?? 'var(--color-gray-300)' }}>
+                  {tag.name}
+                </span>
+                <span className="font-mono text-[11px] font-semibold leading-none tabular-nums text-[#A1A1AA]">
+                  {tag.eventCount}
+                </span>
+                <FiX size={11} className="text-[#71717A]" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={t('calendar.filter', 'Filtrar')}
+        aria-label={t('calendar.filter', 'Filtrar')}
+        className={`flex h-7 shrink-0 items-center justify-center gap-1 rounded transition-colors cursor-pointer ${
+          activeIds.length > 0 ? 'px-1.5' : 'w-7'
+        } ${
+          open || activeIds.length > 0
+            ? 'bg-[#FFC20D]/15 text-[#FFC20D]'
+            : 'bg-transparent text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#EDEDED]'
+        }`}
+      >
+        <FiFilter size={15} />
+        {activeIds.length > 0 && (
+          <span className="font-mono text-[10px] font-semibold tabular-nums leading-none text-[#FFC20D]">
+            {activeIds.length}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          className={`absolute z-[var(--z-menu)] w-56 rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-1.5 shadow-2xl ${
+            dropdownPlacement === 'top' ? 'bottom-full left-0 mb-1.5' : 'top-full right-0 mt-1.5'
+          }`}
         >
-          <FiX size={9} />
-          {t('calendar.clearFilter', 'Clear')}
-        </button>
+          <div className="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[#71717A]">
+            <span>Filtrar por tag</span>
+            {activeIds.length > 0 && (
+              <button
+                type="button"
+                onClick={onClear}
+                className="text-[11px] text-[#A1A1AA] hover:text-[#EDEDED] cursor-pointer"
+              >
+                Limpiar
+              </button>
+            )}
+          </div>
+          <div className="mt-0.5 flex max-h-60 flex-col gap-0.5 overflow-y-auto">
+            {tags.map((tag) => {
+              const active = activeIds.includes(tag.id);
+              const hex = tagColorHex(tag.color);
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => onToggle(tag.id)}
+                  className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-white/[0.08] text-[#EDEDED]'
+                      : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
+                  }`}
+                >
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                      active
+                        ? 'border-[#FFC20D] bg-[#FFC20D]/15 text-[#FFC20D]'
+                        : 'border-[#3B3B42] bg-transparent text-transparent'
+                    }`}
+                  >
+                    <FiCheck size={10} strokeWidth={3} />
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: hex ?? 'var(--color-gray-600)' }}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium">{tag.name}</span>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#71717A]">
+                    {tag.eventCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );

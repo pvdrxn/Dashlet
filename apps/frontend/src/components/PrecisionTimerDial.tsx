@@ -1,4 +1,4 @@
-import { FiPause, FiPlay, FiRotateCcw } from 'react-icons/fi';
+import { FiPause, FiPlay, FiRotateCcw, FiSkipForward } from 'react-icons/fi';
 import { RollingNumber } from './RollingNumber';
 
 export interface PrecisionTimerDialProps {
@@ -8,6 +8,7 @@ export interface PrecisionTimerDialProps {
   state: 'idle' | 'running' | 'paused' | 'break';
   onToggle: () => void;
   onReset: () => void;
+  onSkip?: () => void;
   size?: number;
   stopwatchMode?: boolean;
 }
@@ -34,6 +35,7 @@ export function PrecisionTimerDial({
   state,
   onToggle,
   onReset,
+  onSkip,
   size = 204,
   stopwatchMode = false,
 }: PrecisionTimerDialProps) {
@@ -158,13 +160,26 @@ export function PrecisionTimerDial({
       </div>
 
       {/* Controles encajados en la abertura inferior del arco */}
-      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 flex items-center gap-3">
+      <div
+        className={`absolute bottom-0 left-1/2 -translate-x-1/2 flex items-center ${
+          onSkip ? 'gap-0.5' : 'gap-2'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={onReset}
+          title="Reiniciar"
+          aria-label="Reiniciar"
+          className="flex h-12 w-10 items-center justify-center bg-transparent text-[#A1A1AA] hover:text-[#EDEDED] active:scale-[0.94] transition-all duration-100 cursor-pointer"
+        >
+          <FiRotateCcw size={29} />
+        </button>
         <button
           type="button"
           onClick={onToggle}
           title={isRunning ? 'Pausar' : 'Iniciar'}
           aria-label={isRunning ? 'Pausar' : 'Iniciar'}
-          className={`flex h-12 w-12 items-center justify-center bg-transparent active:scale-[0.94] transition-all duration-100 cursor-pointer ${toggleBtnClass}`}
+          className={`flex h-12 w-10 items-center justify-center bg-transparent active:scale-[0.94] transition-all duration-100 cursor-pointer ${toggleBtnClass}`}
         >
           {isRunning ? (
             <FiPause size={33} />
@@ -172,15 +187,17 @@ export function PrecisionTimerDial({
             <FiPlay size={33} className="translate-x-[1px]" />
           )}
         </button>
-        <button
-          type="button"
-          onClick={onReset}
-          title="Reiniciar"
-          aria-label="Reiniciar"
-          className="flex h-12 w-12 items-center justify-center bg-transparent text-[#A1A1AA] hover:text-[#EDEDED] active:scale-[0.94] transition-all duration-100 cursor-pointer"
-        >
-          <FiRotateCcw size={29} />
-        </button>
+        {onSkip && (
+          <button
+            type="button"
+            onClick={onSkip}
+            title={isBreak ? 'Saltar a foco' : 'Saltar a descanso'}
+            aria-label={isBreak ? 'Saltar a foco' : 'Saltar a descanso'}
+            className="flex h-12 w-10 items-center justify-center bg-transparent text-[#A1A1AA] hover:text-[#EDEDED] active:scale-[0.94] transition-all duration-100 cursor-pointer"
+          >
+            <FiSkipForward size={29} />
+          </button>
+        )}
       </div>
     </div>
   );

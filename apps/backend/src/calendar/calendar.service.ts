@@ -50,9 +50,9 @@ function assertStartMin(value: number): number {
 }
 
 function assertDuration(value: number): number {
-  if (!Number.isInteger(value) || value < 1 || value > MAX_DURATION_MIN) {
+  if (!Number.isInteger(value) || value < 10 || value > MAX_DURATION_MIN) {
     throw new BadRequestException(
-      `durationMin must be an integer between 1 and ${MAX_DURATION_MIN}`,
+      `durationMin must be an integer between 10 and ${MAX_DURATION_MIN}`,
     );
   }
   return value;
@@ -85,7 +85,17 @@ function assertCompleted(value: boolean | undefined): boolean | undefined {
   return value;
 }
 
+function assertUrgency(value: number | null | undefined): 1 | 2 | 3 | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (value !== 1 && value !== 2 && value !== 3) {
+    throw new BadRequestException('urgency must be 1, 2, or 3');
+  }
+  return value;
+}
+
 function toEventDto(event: Record<string, unknown>): CalendarEventDto {
+  const rawUrgency = event.urgency;
+  const urgency = rawUrgency === 1 || rawUrgency === 2 || rawUrgency === 3 ? rawUrgency : null;
   return {
     id: event.id as string,
     userId: event.userId as string,
@@ -96,6 +106,7 @@ function toEventDto(event: Record<string, unknown>): CalendarEventDto {
     tagId: (event.tagId as string | null) ?? null,
     reminderMinBefore: (event.reminderMinBefore as number | null) ?? null,
     linkedTodoId: (event.linkedTodoId as string | null) ?? null,
+    urgency,
     completed: Boolean(event.completed),
     deletedAt: event.deletedAt ? new Date(event.deletedAt as string).toISOString() : null,
     createdAt: new Date(event.createdAt as string).toISOString(),
@@ -178,6 +189,7 @@ export class CalendarService {
     const tagId = await this.resolveTagId(userId, dto.tagId);
     const reminderMinBefore = assertReminderMinBefore(dto.reminderMinBefore);
     const linkedTodoId = normalizeLinkedTodoId(dto.linkedTodoId);
+    const urgency = assertUrgency(dto.urgency);
     const completed = assertCompleted(dto.completed);
     const event = await this.prisma.calendarEvent.create({
       data: {
@@ -191,6 +203,7 @@ export class CalendarService {
         ...(tagId === undefined ? {} : { tagId }),
         ...(reminderMinBefore === undefined ? {} : { reminderMinBefore }),
         ...(linkedTodoId === undefined ? {} : { linkedTodoId }),
+        ...(urgency === undefined ? {} : { urgency }),
         ...(completed === undefined ? {} : { completed }),
       },
     });
@@ -229,6 +242,9 @@ export class CalendarService {
 
     const linkedTodoId = normalizeLinkedTodoId(dto.linkedTodoId);
     if (linkedTodoId !== undefined) data.linkedTodoId = linkedTodoId;
+
+    const urgency = assertUrgency(dto.urgency);
+    if (urgency !== undefined) data.urgency = urgency;
 
     const completed = assertCompleted(dto.completed);
     if (completed !== undefined) data.completed = completed;

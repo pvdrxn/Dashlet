@@ -19,6 +19,8 @@ import {
   FiPlus,
   FiSkipForward,
   FiTrash2,
+  FiVolume2,
+  FiVolumeX,
   FiX,
 } from 'react-icons/fi';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -58,6 +60,36 @@ import {
   type TodoTab,
 } from '../../widgets/todo-list/todo-utils';
 import { widgetBus } from '../../widgets/widget-bus';
+import { AmbientAudioEngine, type AmbientNoiseType } from './ambient-audio';
+
+const AMBIENT_STORAGE_KEY = 'dashlet-zen-ambient';
+
+const AMBIENT_OPTIONS: ReadonlyArray<{ value: AmbientNoiseType; label: string }> = [
+  { value: 'none', label: 'Sin ruido' },
+  { value: 'brown', label: 'Marrón' },
+  { value: 'pink', label: 'Rosa' },
+  { value: 'white', label: 'Blanco' },
+  { value: 'campfire', label: 'Fogata' },
+  { value: 'rain', label: 'Lluvia' },
+];
+
+function readStoredAmbientPrefs(): { type: AmbientNoiseType; volume: number } {
+  try {
+    const raw = window.localStorage.getItem(AMBIENT_STORAGE_KEY);
+    if (!raw) return { type: 'none', volume: 40 };
+    const parsed = JSON.parse(raw) as { type?: unknown; volume?: unknown };
+    const validType = AMBIENT_OPTIONS.some((o) => o.value === parsed.type)
+      ? (parsed.type as AmbientNoiseType)
+      : 'none';
+    const validVolume =
+      typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+        ? Math.max(0, Math.min(100, Math.round(parsed.volume)))
+        : 40;
+    return { type: validType, volume: validVolume };
+  } catch {
+    return { type: 'none', volume: 40 };
+  }
+}
 
 function formatMMSS(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -225,6 +257,45 @@ export function ZenView() {
 
 
 
+  // Ruido ambiental offline (Web Audio API)
+  const [ambientType, setAmbientType] = useState<AmbientNoiseType>(
+    () => readStoredAmbientPrefs().type,
+  );
+  const [ambientVolume, setAmbientVolume] = useState<number>(
+    () => readStoredAmbientPrefs().volume,
+  );
+  const [ambientMuted, setAmbientMuted] = useState<boolean>(
+    () => readStoredAmbientPrefs().type !== 'none',
+  );
+  const [noiseMenuOpen, setNoiseMenuOpen] = useState(false);
+  const noiseMenuRef = useRef<HTMLDivElement>(null);
+  const ambientEngineRef = useRef<AmbientAudioEngine | null>(null);
+
+  const getAmbientEngine = useCallback((): AmbientAudioEngine => {
+    if (!ambientEngineRef.current) {
+      ambientEngineRef.current = new AmbientAudioEngine();
+    }
+    return ambientEngineRef.current;
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        AMBIENT_STORAGE_KEY,
+        JSON.stringify({ type: ambientType, volume: ambientVolume }),
+      );
+    } catch {
+      // Silencioso si localStorage no está disponible
+    }
+  }, [ambientType, ambientVolume]);
+
+  useEffect(() => {
+    return () => {
+      ambientEngineRef.current?.dispose();
+      ambientEngineRef.current = null;
+    };
+  }, []);
+
   // Toggle panel derecho: To-Do vs Notas
   const [notesList, setNotesList] = useState<NoteFileDto[]>([]);
   const [selectedNoteFilename, setSelectedNoteFilename] = useState<string>('');
@@ -238,7 +309,7 @@ export function ZenView() {
   const [noteSaveStatus, setNoteSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
   useEffect(() => {
-    if (!todoTabMenuOpen && !noteMenuOpen) return;
+    if (!todoTabMenuOpen && !noteMenuOpen && !noiseMenuOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (todoTabMenuOpen && !todoTabMenuRef.current?.contains(target)) {
@@ -248,12 +319,16 @@ export function ZenView() {
         setNoteMenuOpen(false);
         setEditingNoteFilename(null);
       }
+      if (noiseMenuOpen && !noiseMenuRef.current?.contains(target)) {
+        setNoiseMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setTodoTabMenuOpen(false);
         setNoteMenuOpen(false);
         setEditingNoteFilename(null);
+        setNoiseMenuOpen(false);
       }
     };
     window.addEventListener('mousedown', onMouseDown);
@@ -262,7 +337,7 @@ export function ZenView() {
       window.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [todoTabMenuOpen, noteMenuOpen]);
+  }, [todoTabMenuOpen, noteMenuOpen, noiseMenuOpen]);
 
   const noteSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteDirtyRef = useRef<boolean>(false);
@@ -764,6 +839,63 @@ export function ZenView() {
     [selectedNoteFilename],
   );
 
+  const handleSelectAmbientNoise = useCallback(
+    (nextType: AmbientNoiseType) => {
+      setNoiseMenuOpen(false);
+      setAmbientType(nextType);
+      if (nextType === 'none') {
+        setAmbientMuted(false);
+        ambientEngineRef.current?.stop();
+        return;
+      }
+      const nextVol = ambientVolume === 0 ? 35 : ambientVolume;
+      if (ambientVolume === 0) setAmbientVolume(35);
+      setAmbientMuted(false);
+      void getAmbientEngine().play(nextType, nextVol / 100);
+    },
+    [ambientVolume, getAmbientEngine],
+  );
+
+  const handleToggleAmbientMute = useCallback(() => {
+    if (ambientType === 'none') {
+      setNoiseMenuOpen((v) => !v);
+      return;
+    }
+    if (ambientMuted) {
+      const nextVol = ambientVolume === 0 ? 35 : ambientVolume;
+      if (ambientVolume === 0) setAmbientVolume(35);
+      setAmbientMuted(false);
+      void getAmbientEngine().play(ambientType, nextVol / 100);
+    } else {
+      setAmbientMuted(true);
+      ambientEngineRef.current?.stop();
+    }
+  }, [ambientType, ambientMuted, ambientVolume, getAmbientEngine]);
+
+  const handleAmbientVolumeChange = useCallback(
+    (nextVol: number) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(nextVol)));
+      setAmbientVolume(clamped);
+      if (ambientType === 'none') return;
+      if (clamped === 0) {
+        setAmbientMuted(true);
+        ambientEngineRef.current?.stop();
+      } else if (ambientMuted) {
+        setAmbientMuted(false);
+        void getAmbientEngine().play(ambientType, clamped / 100);
+      } else {
+        getAmbientEngine().setVolume(clamped / 100);
+      }
+    },
+    [ambientType, ambientMuted, getAmbientEngine],
+  );
+
+  const activeAmbientLabel = useMemo(
+    () => AMBIENT_OPTIONS.find((o) => o.value === ambientType)?.label ?? 'Sin ruido',
+    [ambientType],
+  );
+  const isAmbientSilent = ambientType === 'none' || ambientMuted || ambientVolume === 0;
+
   const isRunningWork = isRunning && (isCountup || timerCfg.phase !== 'break');
   const isBreak = !isCountup && timerCfg.phase === 'break';
 
@@ -832,21 +964,96 @@ export function ZenView() {
               state={timerCfg.state}
               onToggle={handleTogglePlay}
               onReset={handleResetTimer}
+              onSkip={!isCountup ? handleSkipPhase : undefined}
             />
           </div>
 
-          {/* Acción secundaria: Saltar fase */}
-          <div className="mt-4 flex items-center justify-center">
+          {/* Control de ruido ambiental offline */}
+          <div className="mt-3 flex items-center justify-center gap-2">
             <button
               type="button"
-              onClick={handleSkipPhase}
-              title="Saltar fase"
-              aria-label="Saltar fase"
-              className="inline-flex items-center gap-1.5 rounded border border-white/[0.06] bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-[#EDEDED] cursor-pointer"
+              onClick={handleToggleAmbientMute}
+              title={isAmbientSilent ? 'Activar ruido ambiental' : 'Silenciar ruido ambiental'}
+              aria-label={isAmbientSilent ? 'Activar ruido ambiental' : 'Silenciar ruido ambiental'}
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded transition-colors cursor-pointer ${
+                isAmbientSilent
+                  ? 'text-[#71717A] hover:bg-white/[0.04] hover:text-[#A1A1AA]'
+                  : 'text-[#EDEDED] hover:bg-white/[0.04]'
+              }`}
             >
-              <span>Saltar fase</span>
-              <FiSkipForward size={12} />
+              {isAmbientSilent ? <FiVolumeX size={13} /> : <FiVolume2 size={13} />}
             </button>
+
+            <div ref={noiseMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setNoiseMenuOpen((v) => !v)}
+                aria-haspopup="listbox"
+                aria-expanded={noiseMenuOpen}
+                aria-label="Seleccionar ruido de fondo"
+                className={`inline-flex h-7 items-center gap-1 px-1 text-xs font-medium transition-colors cursor-pointer ${
+                  ambientType === 'none' || ambientMuted
+                    ? 'text-[#A1A1AA] hover:text-[#EDEDED]'
+                    : 'text-[#EDEDED]'
+                }`}
+              >
+                <span className="whitespace-nowrap">{activeAmbientLabel}</span>
+                <FiChevronDown
+                  size={12}
+                  className={`shrink-0 transition-transform duration-150 ${
+                    noiseMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {noiseMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Opciones de ruido de fondo"
+                  className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-36 rounded-lg border border-[#2E2E33] bg-[#1A1A1D] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.6)] z-[var(--z-menu)]"
+                >
+                  {AMBIENT_OPTIONS.map((option) => {
+                    const isSelected = option.value === ambientType;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => handleSelectAmbientNoise(option.value)}
+                        className={`relative flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-white/[0.08] text-[#EDEDED] font-medium'
+                            : 'text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#EDEDED]'
+                        }`}
+                      >
+                        <span aria-hidden="true" className="hover-glow-border" />
+                        <span className="truncate">{option.label}</span>
+                        {isSelected && <FiCheck size={12} className="shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 pl-0.5">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={ambientVolume}
+                onChange={(e) => handleAmbientVolumeChange(Number(e.target.value))}
+                aria-label="Volumen de ruido ambiental"
+                className={`h-1 w-20 appearance-none rounded-full bg-white/[0.12] accent-[#EDEDED] cursor-pointer outline-none transition-opacity [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#EDEDED] [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:hover:scale-110 [&::-moz-range-thumb]:h-2.5 [&::-moz-range-thumb]:w-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[#EDEDED] ${
+                  isAmbientSilent ? 'opacity-50' : 'opacity-100'
+                }`}
+              />
+              <span className="w-7 text-right font-mono text-[10px] text-[#71717A] tabular-nums">
+                {ambientVolume}%
+              </span>
+            </div>
           </div>
 
           {/* Chip de tarea vinculada en foco */}

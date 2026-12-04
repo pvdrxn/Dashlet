@@ -111,6 +111,7 @@ model CalendarEvent {
   tag         Tag?      @relation(fields: [tagId], references: [id], onDelete: SetNull)
   reminderMinBefore Int?
   linkedTodoId      String?
+  urgency           Int?
   completed         Boolean   @default(false)
 
   /// Toda lectura de la vista es un rango sobre `date`, asi que el indice va
